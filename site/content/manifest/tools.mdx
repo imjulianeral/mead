@@ -1,6 +1,6 @@
 ---
 title: tools
-description: Declare executables that mead builds from source at a locked commit, per project, and runs with mead exec.
+description: Declare executables that mead builds from source or downloads from a release, per project, and runs with mead exec.
 seo:
   title: "Declaring tools in meade.kdl"
 icon: wrench
@@ -37,15 +37,15 @@ tools {
       required: true,
       description: "The origin URL.",
     },
-    "tag | branch | rev | release": {
+    "tag | branch | rev | release | version": {
       type: "string",
       required: true,
-      description: "Exactly one [revision selector](/guide/selectors).",
+      description: "Exactly one [revision selector](/guide/selectors). `version` also accepts `version-source` and `prereleases`.",
     },
     distribution: {
       type: "\"build\" | \"asset\"",
       default: "\"build\"",
-      description: "How the tool is obtained. Only `build` (compile from source) works today. mead recognizes `asset` and rejects it: `distribution=\"asset\"` needs release asset contracts, which this mead does not support yet.",
+      description: "How the tool is obtained. `build` compiles it from source. `asset` downloads the author's [release asset](/guide/tools#release-assets) for your platform, and needs `release`, or `version` with `version-source=\"releases\"`.",
     },
     target: {
       type: "string",

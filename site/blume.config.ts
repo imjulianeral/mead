@@ -22,7 +22,7 @@ export default defineConfig({
     text: "mead",
   },
   banner: {
-    content: "mead 0.1.0 implements design milestones 1–3 on Linux.",
+    content: "mead 0.1.0 implements all of its design milestones on Linux.",
     link: { text: "See what's built", href: "/reference/status" },
     dismissible: true,
     id: "v0.1.0",

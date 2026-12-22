@@ -10,7 +10,7 @@ sidebar:
 
 <Synopsis cmd="mead versions <git-url>" />
 
-`versions` queries an origin **without fetching any source** and prints every selectable revision, grouped by the selector that would pick it. It doesn't need a project.
+`versions` queries an origin and prints every selectable revision, grouped by the selector that would pick it. It doesn't need a project.
 
 ## Arguments
 
@@ -29,7 +29,7 @@ sidebar:
 ```txt
 GitHub releases (select with release="<tag>"):
   v1.2.3                   stable     id=184467201 commit=6e93eafa715d  "Geometry 1.2.3"
-      asset geometry-linux-amd64.tar.gz id=99120044 81234 bytes sha256:4c1f…; target metadata: none
+      asset geometry-linux-amd64.tar.gz id=99120044 81234 bytes sha256:4c1f…; target metadata: target assetgen for linux/amd64/glibc
   v1.3.0-rc.1              prerelease id=190021876 commit=a90c11e2f3d4
 
 Version tags (select with tag="<tag>"):
@@ -49,7 +49,7 @@ Branches (select with branch="<name>"):
 
 <Accordion>
   <AccordionItem title="GitHub releases (GitHub origins only)">
-    mead pages through `GET /repos/{owner}/{repo}/releases?per_page=100`. Each release shows its tag, status (`stable`, `prerelease`, or `draft`), the release ID, and the tag's commit (or `(tag not found)` when the tag doesn't exist in Git). If the release has a display name that differs from its tag, mead shows that name too. Assets are listed with ID, size, and digest, but none of them carries target metadata yet.
+    mead pages through `GET /repos/{owner}/{repo}/releases?per_page=100`. Each release shows its tag, status (`stable`, `prerelease`, or `draft`), the release ID, and the tag's commit (or `(tag not found)` when the tag doesn't exist in Git). If the release has a display name that differs from its tag, mead shows that name too. Assets are listed with ID, size, and digest. For the newest release with assets, mead also reads the author's manifest and shows the platform that each [asset](/manifest/targets#asset) serves, or `none`. Older releases show `not checked`.
 
     If the API fails, the section says `unavailable: <reason>` and the rest of the listing still prints.
   </AccordionItem>

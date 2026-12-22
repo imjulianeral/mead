@@ -1,0 +1,51 @@
+---
+title: Editors
+description: Get completion, navigation, and diagnostics for bare dependency names by running OLS through mead lsp.
+seo:
+  title: "Use OLS with mead dependencies in your editor"
+icon: square-code
+---
+
+[OLS](https://github.com/DanielGavin/ols), the Odin language server, resolves imports like the compiler, so it can't find `import "example_pkg"` by itself. Tell your editor to run **`mead lsp`** in place of `ols`. mead starts OLS for you and resolves the names.
+
+You need `ols` on your `PATH`, or [`MEAD_OLS`](/reference/environment#mead_ols) set to its location. mead is tested with OLS `dev-2026-12`.
+
+## Set up your editor
+
+Any editor that lets you choose the language server command works.
+
+<Tabs>
+  <Tab title="Neovim">
+    ```lua init.lua
+    vim.lsp.config("ols", {
+      cmd = { "mead", "lsp" },
+      filetypes = { "odin" },
+      root_markers = { "meade.kdl", "ols.json", ".git" },
+    })
+    vim.lsp.enable("ols")
+    ```
+  </Tab>
+  <Tab title="Helix">
+    ```toml languages.toml
+    [language-server.ols]
+    command = "mead"
+    args = ["lsp"]
+    ```
+  </Tab>
+</Tabs>
+
+If your editor's setting accepts only a path to `ols`, point it at a small script:
+
+```sh
+#!/bin/sh
+exec mead lsp -- "$@"
+```
+
+## What to expect
+
+- Run `mead install` first. Names resolve only for installed dependencies. After you install or update, mead notices at your next save.
+- "Go to definition" on a dependency opens the installed source under `deps/`. Those files are generated, so don't edit them.
+- Diagnostics, renames, and formatting apply to your own files, with your own import names.
+- OLS settings in `ols.json` still work. A relative path in it counts from the generated copy, which has the same layout.
+
+See [`mead lsp`](/cli/lsp) for how it works.

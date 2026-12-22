@@ -27,9 +27,9 @@ describe("CLI reference", () => {
     const [dependency] = doc.querySelectorAll(".synopsis code");
     const kinds = (cls: string) => [...dependency.querySelectorAll(cls)].map((t) => t.textContent);
 
-    expect(kinds(".t-ph")).toEqual(["<git-url>", "<name>", "<tag>", "<branch>", "<commit>", "<tag>", "<dir>"]);
-    expect(kinds(".t-flag")).toEqual(["--as", "--tag", "--branch", "--rev", "--release", "--path"]);
-    expect(kinds(".t-punct")).toEqual(["[", "]", "(", "|", "|", "|", ")", "[", "]"]);
+    expect(kinds(".t-ph")).toEqual(["<git-url>", "<name>", "<tag>", "<branch>", "<commit>", "<tag>", "<range>", "<dir>", "<target>"]);
+    expect(kinds(".t-flag")).toEqual(["--as", "--tag", "--branch", "--rev", "--release", "--version", "--path", "--library"]);
+    expect(kinds(".t-punct")).toEqual(["[", "]", "(", "|", "|", "|", "|", ")", "[", "|", "]"]);
   });
 
   test("pass-through arguments render as a dash token", async () => {

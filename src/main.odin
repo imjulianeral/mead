@@ -17,17 +17,19 @@ Usage: mead [-v | -q] <command> [arguments]
 Commands:
   init [name]                     Create a minimal meade.kdl
   versions <git-url>              List releases, tags, and branches of an origin
-  add <git-url> --as <name> (--tag T | --branch B | --rev C | --release T) [--path P]
+  add <git-url> --as <name> (--tag T | --branch B | --rev C | --release T |
+      --version RANGE [--version-source releases] [--prereleases]) [--path P | --library T]
                                   Record a dependency selection
-  add <git-url> --tool --as <name> (--tag T | ...) [--target T]
+  add <git-url> --tool --as <name> (--tag T | ...) [--target T] [--distribution asset]
                                   Record a source-built project tool
   install [--locked] [--offline]  Install locked or newly resolved selections under deps/
   update [name...]                Resolve selections again and update mead.lock
   build [target]                  Build a target with dependency names resolved
   run [target] [-- args...]       Build and run an executable target
   exec <tool> [-- args...]        Run an installed project tool
-  tree                            Show dependency origins and locked revisions
+  tree                            Show the dependency graph and locked revisions
   env                             Show dependency bindings and tool locations
+  lsp [-- args...]                Run OLS for an editor, with dependency names resolved
   upgrade [--check] [--version V] [--force]
                                   Update mead itself to the latest release
 
@@ -40,6 +42,7 @@ Options:
 Environment:
   MEAD_CACHE_DIR  Shared fetch and artifact cache (default: $XDG_CACHE_HOME/mead)
   MEAD_ODIN       Odin compiler to use (default: odin on PATH)
+  MEAD_OLS        Odin language server for mead lsp (default: ols on PATH)
   GITHUB_TOKEN    Optional token for GitHub release discovery
   MEAD_NO_UPDATE_CHECK  Set to skip the daily new-version notice
 `
@@ -85,6 +88,8 @@ dispatch :: proc(command: string, args: []string) {
 	case "tree":     cmd_tree(args)
 	case "env":      cmd_env(args)
 	case "upgrade":  cmd_upgrade(args)
+	case "lsp":      cmd_lsp(args)
+	case "editor-view": cmd_editor_view(args) // used by lsp
 	case:
 		die("unknown command %q (see `mead --help`)", command)
 	}

@@ -44,13 +44,14 @@ Running `mead` with no command prints usage and exits with status **2**. An unkn
 | [`init [name]`](/cli/init) | Create a minimal `meade.kdl` and update `.gitignore`. | No | No |
 | [`versions <git-url>`](/cli/versions) | List GitHub releases, version tags, other tags, and branches. | Yes | No |
 | [`add <git-url> …`](/cli/add) | Check a selection and record it in `meade.kdl`. | Yes¹ | No |
-| [`install [--locked] [--offline]`](/cli/install) | Install locked selections and resolve new ones. | If anything is unlocked or uncached | Only for tools |
-| [`update [name...]`](/cli/update) | Resolve selections again and report old and new commits. | Yes | Only for tools |
+| [`install [--locked] [--offline]`](/cli/install) | Install locked selections and resolve new ones. | If anything is unlocked or uncached | Only to build tools and libraries |
+| [`update [name...]`](/cli/update) | Resolve selections again and report old and new commits. | Yes | Only to build tools and libraries |
 | [`build [target]`](/cli/build) | Compile a target in a generated copy with resolved imports. | No | Yes |
 | [`run [target] [-- args...]`](/cli/run) | Build and run an executable target. | No | Yes |
 | [`exec <tool> [-- args...]`](/cli/exec) | Run the project's installed tool. | No | No |
 | [`tree`](/cli/tree) | Show dependency origins and locked revisions. | No | No |
 | [`env`](/cli/env) | Show bindings, installed paths, and tool locations. | No | No |
+| [`lsp [-- args...]`](/cli/lsp) | Run OLS for an editor, with dependency names resolved. | No | Yes |
 | [`upgrade [--check] [--version V]`](/cli/upgrade) | Replace mead with the latest release, or a chosen one. | Yes | No |
 
 ¹ Except with `--rev`, which mead records without contacting the origin.

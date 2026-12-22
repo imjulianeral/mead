@@ -1,12 +1,12 @@
 ---
 title: Project tools
-description: Executables that mead builds from source, at a locked commit, and runs per project with mead exec.
+description: Executables that mead builds from source or downloads as release assets, locked per project and run with mead exec.
 seo:
-  title: "Project tools built from source"
+  title: "Project tools: source builds and release assets"
 icon: hammer
 ---
 
-A **tool** is an executable your project depends on, such as a code generator or an asset packer. mead builds it from its author's repository and installs it **per project**, so two projects can use different revisions of the same tool.
+A **tool** is an executable your project depends on, such as a code generator or an asset packer. mead builds it from its author's repository, or downloads the author's release binary, and installs it **per project**, so two projects can use different revisions of the same tool.
 
 ```kdl meade.kdl
 tools {
@@ -42,9 +42,39 @@ mead rejects a tool when:
 - the author's manifest has no target with that name
 - the target isn't `kind="executable"`
 - the target path is missing or leaves the repository
-- the author's manifest declares `dependencies` (tool dependency graphs aren't supported yet)
 
-`distribution="asset"` (prebuilt release binaries) is reserved, and the manifest rejects it today. Use `"build"`, the default.
+If the author's manifest declares `dependencies`, mead builds the tool with its own [dependency graph](/guide/transitive-dependencies), separate from your project's. The author's `overrides` apply to it, and yours don't. mead places the tool's dependencies only in the temporary build copy, under `deps/`.
+
+## Release assets
+
+With `distribution="asset"`, mead installs a binary from a GitHub release and doesn't need a compiler. Select the release with `release=`, or with `version=` and `version-source="releases"`:
+
+```kdl meade.kdl
+tools {
+    tool "assetgen" git="https://github.com/example-author/assetgen.git" release="v0.4.0" distribution="asset"
+}
+```
+
+The tool's author declares which file serves which platform. mead never guesses from file names:
+
+```kdl assetgen/meade.kdl
+targets {
+    target "assetgen" kind="executable" path="cmd/assetgen" {
+        asset "assetgen-linux-amd64.tar.gz" os="linux" arch="amd64" libc="glibc" entry="assetgen/bin/assetgen" {
+            requires "libcurl.so.4"
+        }
+        asset "assetgen-macos-arm64" os="macos" arch="arm64"
+    }
+}
+```
+
+- With `entry`, the asset is an archive (tar, compressed tar, or zip), and `entry` is the executable inside it. mead keeps the other files beside it. Without `entry`, the asset is the executable itself.
+- `mead.lock` records the release ID, and the asset ID and SHA-256 digest **for every declared platform**. mead checks the digest of every download. If the bytes changed, or the author replaced the asset, nothing is installed.
+- If no asset fits your machine, mead fails and lists the declared platforms. It **doesn't fall back** to a source build. Set `distribution="build"` yourself if you want one.
+- mead rejects archives that contain links, or files outside the installation directory.
+- `requires` is information for people. mead prints it, but doesn't check it.
+
+See the [`asset` reference](/manifest/targets#asset).
 
 ## Where things go
 
@@ -54,7 +84,7 @@ deps/.tools/assetgen/
   bin/      # assetgen (+ any runtime files the build placed beside it)
 ```
 
-`mead exec` runs `deps/.tools/<name>/bin/<name>` with your arguments, and mead exits with the tool's exit code.
+An asset tool has only `bin/`. `mead exec` runs the tool's executable with your arguments, and mead exits with the tool's exit code.
 
 ## The artifact cache
 
@@ -64,6 +94,7 @@ mead builds tools into a shared, content-addressed cache at `$MEAD_CACHE_DIR/art
 - the host OS and architecture
 - the origin, object format, and commit
 - the target name, path, and every flag
+- every import name and commit in the tool's dependency graph
 
 If the key matches an existing artifact, mead reuses it:
 

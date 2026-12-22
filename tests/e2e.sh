@@ -122,7 +122,7 @@ expect "add rejects a missing tag" fail "does not exist" m add "file://$work/geo
 expect "install resolves the added dependency" 0 "" m install
 expect "removing a declaration removes its installation" 0 "" bash -c "cd '$project' && sed -i '/geometry2/d' meade.kdl && '$mead' -q install && test ! -e deps/geometry2"
 
-# Transitive dependency reporting
+# Transitive dependencies (tests/graph.sh covers graphs in depth)
 mkdir -p "$work/widgets/src"
 git -C "$work" init -q -b main widgets
 printf 'schema 1\npackage "widgets" path="src"\ndependencies {\n    dependency "colors" git="file://%s/colors" branch="main"\n    dependency "fonts" git="file://%s/fonts" tag="v1"\n}\n' "$work" "$work" > "$work/widgets/meade.kdl"
@@ -131,10 +131,10 @@ git -C "$work/widgets" -c user.email=t@e.invalid -c user.name=t add -A
 git -C "$work/widgets" -c user.email=t@e.invalid -c user.name=t -c commit.gpgsign=false commit -qm widgets
 cp "$project/meade.kdl" "$work/manifest.bak"
 sed -i "/^dependencies {/a\\    dependency \"widgets\" git=\"file://$work/widgets\" branch=\"main\"" "$project/meade.kdl"
-expect "undeclared transitive dependencies are reported" fail 'dependency "fonts"' m install
+expect "a missing transitive origin names its route" fail "the project -> widgets -> fonts" m install
 sed -i 's|    dependency "fonts".*||' "$work/widgets/meade.kdl"
 git -C "$work/widgets" -c user.email=t@e.invalid -c user.name=t -c commit.gpgsign=false commit -qam "drop fonts"
-expect "consumer-declared transitive names resolve in the author's scope" 0 "" m install
+expect "a dependency shared with the project installs once" 0 "" m install
 printf 'package main\n\nimport "core:fmt"\nimport "widgets"\n\nmain :: proc() { fmt.println(widgets.favorite()) }\n' > "$work/main_widgets.odin"
 cp "$project/src/main.odin" "$work/main.bak"
 cp "$work/main_widgets.odin" "$project/src/main.odin"

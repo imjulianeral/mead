@@ -20,11 +20,13 @@ icon: folder-tree
           <Tree.Folder name="bin" />
         </Tree.Folder>
       </Tree.Folder>
+      <Tree.Folder name=".libs" />
     </Tree.Folder>
     <Tree.Folder name=".mead" defaultOpen>
       <Tree.File name="state.json" />
       <Tree.File name="project.lock" />
       <Tree.Folder name="build" />
+      <Tree.Folder name="editor" />
       <Tree.Folder name="bin" />
       <Tree.Folder name="tmp" />
     </Tree.Folder>
@@ -37,14 +39,16 @@ icon: folder-tree
 | --- | --- | --- |
 | `meade.kdl` | **Yes** | The [manifest](/manifest). |
 | `mead.lock` | **Yes** | The [lockfile](/reference/lockfile). |
-| `deps/<name>/` | No | The complete tree of the locked commit, without `.git`. |
-| `deps/.tools/<name>/source/` | No | The tool's source at the locked commit. |
+| `deps/<name>/` | No | The complete tree of the locked commit, without `.git`. [Transitive dependencies](/guide/transitive-dependencies#directories) are here too. |
+| `deps/.tools/<name>/source/` | No | The tool's source at the locked commit. Asset tools have none. |
 | `deps/.tools/<name>/bin/` | No | The built executable, plus any runtime files the build placed beside it. |
+| `deps/.libs/<name>/<target>/` | No | [Compiled libraries](/guide/compiled-libraries). |
 | `.mead/state.json` | No | Machine-specific install state (below). |
 | `.mead/project.lock` | No | An exclusive `flock` for `install`, `update`, and `build`. |
 | `.mead/build/<target>/project/` | No | The [generated build copy](/guide/bare-imports) for each target. |
 | `.mead/build/tool-<name>/` | No | An isolated working copy while a tool builds. mead removes it after a successful build. |
-| `.mead/bin/` | No | Project build outputs. |
+| `.mead/bin/` | No | Project build outputs, plus the shared libraries they load. |
+| `.mead/editor/` | No | The copy that [`mead lsp`](/cli/lsp) keeps synchronized. |
 | `.mead/tmp/` | No | Staging for `install`. mead wipes it at the start and removes it at the end. |
 
 `mead init` adds `/deps/` and `/.mead/` to `.gitignore`.
@@ -57,13 +61,18 @@ This records what's actually installed on this machine. `build`, `exec`, and `en
 {
   "version": 1,
   "project_root": "/home/you/orchard",
+  "bindings": [
+    {
+      "name": "example_pkg",
+      "commit": "6e93eafa715d63bd5812728df4b8c8ff2b70f3ce",
+      "package_dir": "/home/you/orchard/deps/example_pkg/src/geometry"
+    }
+  ],
   "dependencies": [
     {
       "name": "example_pkg",
       "commit": "6e93eafa715d63bd5812728df4b8c8ff2b70f3ce",
-      "install_dir": "/home/you/orchard/deps/example_pkg",
-      "package_dir": "/home/you/orchard/deps/example_pkg/src/geometry",
-      "package_path": "src/geometry"
+      "install_dir": "/home/you/orchard/deps/example_pkg"
     }
   ],
   "tools": [
@@ -87,7 +96,8 @@ The cache speeds up repeated installs across projects, but **it never replaces a
 | --- | --- |
 | `git/<repo>-<hash16>.git` | Shallow bare repositories, one per origin. The name is the cleaned last URL segment plus the first 16 hex characters of SHA-256(url). Fetched commits are pinned under `refs/mead/keep/`. |
 | `git/*.lock` | Per-repository `flock` files. |
-| `artifacts/<key>/bin/` | Tool builds, content-addressed by [artifact key](/guide/tools#the-artifact-cache). |
+| `assets/<sha256>` | Downloaded release assets, by digest. |
+| `artifacts/<key>/bin/` | Tool and library builds, content-addressed by [artifact key](/guide/tools#the-artifact-cache). |
 | `artifacts/<key>.lock` | Per-artifact `flock` files. |
 | `toolchains/<meta-key>` | Cached [toolchain fingerprints](/guide/tools#toolchain-fingerprint). |
 | GitHub responses | API responses, cached with ETags to save rate limit. |

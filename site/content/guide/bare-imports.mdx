@@ -27,7 +27,7 @@ When you run `mead build <target>`, mead:
     It copies the project into `.mead/build/<target>/project/`, leaving out the top-level `deps`, `.mead`, `.git`, `.hg`, `.jj`, and `.svn` entries. Then it copies each installed dependency (without `.git`) to `deps/<name>/` inside that copy.
   </Step>
   <Step title="Rewrites import literals">
-    It tokenizes every `.odin` file with `core:odin/tokenizer` and replaces the string literal after `import` (but never after `foreign import`) **only when its value exactly matches a declared name**.
+    It tokenizes every `.odin` file with `core:odin/tokenizer` and replaces the string literal after `import` **only when its value exactly matches a declared name**. It changes a `foreign import` only in the bindings of a [compiled library](/guide/compiled-libraries).
   </Step>
   <Step title="Compiles">
     It runs `odin build <copy>/<target.path> -out:.mead/bin/<output>` with the target's flags, from the copy's root.
@@ -65,7 +65,7 @@ Dependencies that have no author manifest use the project's names, and there **a
 
 ## Compiler findings
 
-These come from the Odin `dev-2026-09` experiments:
+These come from the Odin `dev-2026-12` experiments:
 
 | Finding | Effect |
 | --- | --- |
@@ -76,5 +76,5 @@ These come from the Odin `dev-2026-09` experiments:
 | Diagnostics are remapped | mead rewrites `path(line:column)` to the original path and shifts columns that come after a rewritten import. The quoted source line under a diagnostic still shows the generated import text. |
 
 :::note[Editors]
-Plain OLS can't resolve bare names yet. Editor integration is a later milestone.
+OLS resolves imports like the compiler, so it can't find bare names by itself. Run it through [`mead lsp`](/guide/editors).
 :::

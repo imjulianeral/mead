@@ -1,0 +1,48 @@
+---
+title: overrides
+description: Choose one revision or fork of a repository for the project's whole dependency graph.
+seo:
+  title: "Overriding dependencies in meade.kdl"
+icon: replace
+---
+
+```kdl
+overrides {
+    override "https://github.com/example-author/image.git" tag="v2.1.0"
+    override "https://github.com/example-author/noise.git" git="https://github.com/you/noise.git" branch="fix"
+}
+```
+
+An override replaces **every** selection of one repository in the project's [dependency graph](/guide/transitive-dependencies), including the project's own. Use it to settle a revision conflict between two authors, or to swap in a fork. Bare import names don't change.
+
+`overrides` takes no arguments or properties. Its only allowed child is `override`.
+
+## `override`
+
+<TypeTable
+  type={{
+    origin: {
+      type: "string",
+      required: true,
+      description: "The argument: the origin to override. Different URLs for one repository match, so an HTTPS origin also covers its SSH form.",
+    },
+    git: {
+      type: "string",
+      default: "the overridden origin",
+      description: "The repository to use instead, such as a fork.",
+    },
+    "tag, branch, rev, release": {
+      type: "string",
+      required: true,
+      description: "Exactly one [revision selector](/guide/selectors).",
+    },
+  }}
+/>
+
+## Behavior
+
+- Run `mead install` after you add, change, or remove an override. `--locked` rejects the change, and `mead build` asks you to install first.
+- Overrides replace exact selections, so mead doesn't check that authors support the revision you choose.
+- An override applies once. mead doesn't look up the replacement in `overrides` again.
+- Only the project's overrides apply to its graph. mead ignores overrides in a dependency's manifest. A [tool](/guide/tools) uses its own author's overrides.
+- If no dependency uses the origin, mead warns: `the override for … matches no dependency`.

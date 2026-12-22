@@ -47,24 +47,8 @@ release_api :: proc() -> (base: string, err: string) {
 
 // The release asset for the running platform, such as mead-linux-amd64.
 release_asset_name :: proc() -> string {
-	when ODIN_OS == .Linux {
-		os_name := "linux"
-	} else when ODIN_OS == .Darwin {
-		os_name := "macos"
-	} else when ODIN_OS == .Windows {
-		os_name := "windows"
-	} else {
-		os_name := strings.to_lower(fmt.aprint(ODIN_OS))
-	}
-	when ODIN_ARCH == .amd64 {
-		arch := "amd64"
-	} else when ODIN_ARCH == .arm64 {
-		arch := "arm64"
-	} else {
-		arch := strings.to_lower(fmt.aprint(ODIN_ARCH))
-	}
 	ext := ODIN_OS == .Windows ? ".exe" : ""
-	return fmt.aprintf("mead-%s-%s%s", os_name, arch, ext)
+	return fmt.aprintf("mead-%s-%s%s", HOST_OS, HOST_ARCH, ext)
 }
 
 // Release tags are `v<version>`; a bare version selects the same tag.
@@ -314,7 +298,7 @@ at most once a day, with a short timeout, prints at most once a day, and stays
 silent in scripts and CI: only when stderr is a terminal.
 */
 maybe_notify_update :: proc(command: string) {
-	if command == "upgrade" || g_quiet {
+	if command == "upgrade" || command == "lsp" || command == "editor-view" || g_quiet {
 		return
 	}
 	if get_env("MEAD_NO_UPDATE_CHECK") != "" || get_env("CI") != "" {

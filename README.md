@@ -4,9 +4,9 @@ Mead is a package manager for Odin, written in Odin.
 Developers select packages directly from their authors' Git repositories.
 An installation requires no mead registry, repackaging service, or registry account.
 
-**Status: mead 0.1.0 implements design milestones 1–3 on Linux.**
-It reads manifests, discovers versions, locks exact commits, installs sources under `deps/`, builds projects with bare dependency imports, and builds project tools from source.
-Recursive dependency graphs, release-asset tools, version ranges, compiled libraries, and editor integration are not implemented yet.
+**Status: mead 0.1.0 implements all six design milestones and the editor integration on Linux.**
+It reads manifests, discovers versions, locks exact commits, installs sources and their transitive dependencies under `deps/`, builds projects with bare dependency imports, and builds project tools from source or installs their release binaries.
+It also selects versions by range, links compiled libraries through their authors' bindings, and resolves dependency names in editors through OLS.
 [Implementation status](docs/implementation.md) lists what exists and what the compiler experiments found.
 
 The design uses:
@@ -66,24 +66,26 @@ mead install
 mead run app -- --some-flag
 mead exec assetgen -- input/
 mead update example_pkg
+mead lsp        # the language server command for your editor
 ```
 
 | Command | Result |
 | --- | --- |
 | `mead init [name]` | Create a minimal `meade.kdl` and add `deps/` and `.mead/` to `.gitignore`. |
 | `mead versions <git-url>` | List GitHub releases, version tags, other tags, and branches. |
-| `mead add <git-url> --as <name> --tag <tag>` | Check and record a selection. `--branch`, `--rev`, and `--release` are alternatives. `--tool` records a tool. |
+| `mead add <git-url> --as <name> --tag <tag>` | Check and record a selection. `--branch`, `--rev`, `--release`, and `--version <range>` are alternatives. `--tool` records a tool. |
 | `mead install [--locked] [--offline]` | Install locked selections and resolve new ones. |
 | `mead update [name...]` | Resolve selections again and report the old and new commits. |
 | `mead build [target]` | Compile a target in a generated copy with resolved imports. |
 | `mead run [target] -- <args>` | Build and run an executable target. |
 | `mead exec <tool> -- <args>` | Run the project's installed tool. |
-| `mead tree` | Show dependency origins and locked revisions. |
-| `mead env` | Show dependency bindings, installed paths, and tool locations. |
+| `mead tree` | Show the dependency graph, with origins and locked revisions. |
+| `mead env` | Show dependency bindings, installed paths, tool locations, and compiled libraries. |
+| `mead lsp` | Run OLS for an editor, with dependency names resolved. |
 | `mead upgrade [--check] [--version V]` | Replace mead with the latest release, or a chosen one, after verifying it. |
 
 `MEAD_CACHE_DIR` sets the shared cache, which defaults to `$XDG_CACHE_HOME/mead`.
-`MEAD_ODIN` selects the compiler.
+`MEAD_ODIN` selects the compiler, and `MEAD_OLS` selects the language server.
 `GITHUB_TOKEN` or `GH_TOKEN` raises the GitHub API rate limit and never enters manifests, locks, or logs.
 
 ## Documents

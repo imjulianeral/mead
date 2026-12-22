@@ -1,6 +1,6 @@
 ---
 title: mead tree
-description: Show every declared dependency and tool, with its origin, selector, locked commit, and package path.
+description: Show the dependency graph and every tool, with its origin, selector, locked commit, and package path.
 seo:
   title: "mead tree: dependency origins and locked commits"
 icon: git-fork
@@ -18,8 +18,8 @@ sidebar:
 orchard 0.1.0
 ├── example_pkg  https://github.com/example-author/geometry.git  release=v1.2.3 -> 6e93eafa715d  path=src/geometry
 ├── renderer  https://github.com/example-author/renderer.git  branch=development -> 4b1d9c0e2a77  path=src/renderer
-│    └── image (author-declared, provided by the project)
-├── image  https://github.com/example-author/image.git  tag=v2.0.1 -> not locked  path=src/image
+│   └── image  https://github.com/example-author/image.git  tag=v2.0.1 -> 8f02c1d9e6b3  path=src/image
+├── noise  https://github.com/example-author/noise.git  tag=v1.0.0 -> not locked  path=?
 └── tool assetgen  https://github.com/example-author/assetgen.git  tag=v0.4.0 -> 7e1e798f44a1  target=assetgen
 ```
 
@@ -33,7 +33,9 @@ orchard 0.1.0
 | `-> commit` | The locked commit (12 characters), or `not locked`. |
 | `path=` | Dependencies: the package path from the lock, or the manifest's `path`, or `?` when neither is known. |
 | `target=` | Tools: the author target name. |
-| `└── name (author-declared, …)` | Names the dependency's own manifest declares. Your project provides them. |
+| Nested lines | What the dependency's or tool's own manifest declares, from the lock. |
+| `(override)` | An [override](/manifest/overrides) chose this origin and revision. |
+| `(dependencies shown above)` | The repository already appeared, so its own dependencies aren't repeated. |
 
 Dependencies come first, then tools, each in manifest order.
 
