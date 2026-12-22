@@ -95,6 +95,10 @@ expect "tree names the linked target" 0 "library=geo_static" in_project static t
 rm "$work/static/deps/.libs/geo/geo_static/libgeo_static.a"
 expect "build notices a missing library" fail 'library "geo_static" of "geo" is not installed' in_project static build app
 expect "install restores a missing library" 0 "" in_project static install
+expect "a restored library links" 0 "5 2 GEO! 5" in_project static run app
+rm -rf "$work/static/deps"
+expect "install restores a missing deps directory" 0 "" in_project static install --locked --offline
+expect "a program builds from restored dependencies" 0 "5 2 GEO! 5" in_project static run app
 project static "" "$(dep geo geo 'tag="v1"')"
 expect "switching to the source package needs an update" fail "mead update geo" in_project static install
 expect "the source package replaces the library" 0 "" bash -c "cd '$work/static' && '$mead' -q update geo && test ! -e deps/.libs/geo"

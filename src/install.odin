@@ -148,7 +148,7 @@ install :: proc(opts: Install_Options) {
 	libraries := build_libraries(root, tc, nodes, source_dirs, &state, opts.offline, "nothing was installed")
 	staged_libraries := make([]string, len(libraries))
 	for l, i in libraries {
-		if library_installed(&state, l) {
+		if l.installed {
 			continue
 		}
 		staged_libraries[i] = join(staging, "libraries", l.dependency, l.target)

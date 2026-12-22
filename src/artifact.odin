@@ -38,6 +38,8 @@ Built_Library :: struct {
 	path:       string,
 	shared:     bool,
 	key:        string,
+	// Whether `path` is the project's own installed copy, which needs no staging.
+	installed:  bool,
 }
 
 target_kind :: proc(t: Locked_Target) -> Target_Kind {
@@ -228,7 +230,8 @@ build_libraries :: proc(root: string, tc: Toolchain, nodes: []Locked_Dependency,
 				key        = artifact_key(tc, u),
 			}
 			built.path = join(root, "deps", library_dir(n.name, l.target.name), built.file)
-			if state == nil || !library_installed(state, built) {
+			built.installed = state != nil && library_installed(state, built)
+			if !built.installed {
 				built.path = join(build_artifact(root, tc, u, built.key), "bin", built.file)
 			}
 			append(&out, built)
@@ -237,6 +240,7 @@ build_libraries :: proc(root: string, tc: Toolchain, nodes: []Locked_Dependency,
 	return out[:]
 }
 
+@(private = "file")
 library_installed :: proc(state: ^State, l: Built_Library) -> bool {
 	for i in state.libraries {
 		if i.dependency == l.dependency && i.target == l.target {
