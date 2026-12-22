@@ -161,6 +161,10 @@ publish gen v2
 sed -i 's/gen" tag="v1"/gen" tag="v2"/' "$work/tooled/meade.kdl"
 expect "a tool update follows its new graph" 0 "" in_project tooled update gen
 expect "the updated tool uses the new dependency" 0 "gen uses 3" in_project tooled exec gen
+sed -i 's/gen uses/EDITED/' "$work/tooled/deps/.tools/gen/source/cmd/main.odin"
+rm -rf "$work/cache/artifacts" "$work/tooled/deps/.tools/gen/bin"
+expect "a tool is rebuilt from its commit, not from edited files" 0 "" in_project tooled install --locked --offline
+expect "edited tool sources never reach the shared cache" 0 "gen uses 3" in_project tooled exec gen
 printf 'package main\n\nimport "core_lib"\n\nmain :: proc() {\n\tx := core_lib.MISSING\n}\n' > "$work/gen/cmd/main.odin"
 publish gen v3
 sed -i 's/gen" tag="v2"/gen" tag="v3"/' "$work/tooled/meade.kdl"

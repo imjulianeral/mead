@@ -16,15 +16,13 @@ Compile_Unit :: struct {
 	label:      string,
 	work_name:  string,
 	source:     Locked_Source,
-	// An existing checkout of the source, or empty to export it from the cache.
+	// Where diagnostics say the source is, or empty to name the build copy.
 	source_dir: string,
 	target:     Locked_Target,
 	// Set for library targets.
 	abi:        ^Library_Abi,
 	imports:    []Locked_Import,
 	nodes:      []Locked_Dependency,
-	// Existing checkouts of nodes. The others are exported from the cache.
-	node_dirs:  map[string]string,
 	libraries:  []Built_Library,
 	offline:    bool,
 	on_failure: string,
@@ -59,7 +57,7 @@ library_dir :: proc(dependency, target: string) -> string {
 // The key covers every input that can change the built file.
 artifact_key :: proc(tc: Toolchain, u: Compile_Unit) -> string {
 	b := strings.builder_make()
-	fmt.sbprintf(&b, "mead-tool-artifact-1\n%s\n%v\n%v\n", toolchain_fingerprint(tc), ODIN_OS, ODIN_ARCH)
+	fmt.sbprintf(&b, "mead-tool-artifact-2\n%s\n%v\n%v\n", toolchain_fingerprint(tc), ODIN_OS, ODIN_ARCH)
 	fmt.sbprintf(&b, "%s\n%s\n%s\n%s\n%s\n", u.source.git, u.source.object_format, u.source.commit, u.target.name, u.target.path)
 	for f in u.target.flags {
 		fmt.sbprintf(&b, "flag\x00%s\n", f)
@@ -101,11 +99,11 @@ build_artifact :: proc(root: string, tc: Toolchain, u: Compile_Unit, key: string
 	work := join(root, ".mead", "build", u.work_name)
 	remove_tree(work)
 	view := Build_View{root = work, original = work, keep_deps = len(u.nodes) > 0}
+	// Every project shares the result, so it comes from the commits in the key.
+	// Files under deps/ may have changed since their installation.
+	export_source(u.label, u.source, work, u.offline)
 	if u.source_dir != "" {
-		copy_tree(work, u.source_dir)
 		view.original = u.source_dir
-	} else {
-		export_source(u.label, u.source, work, u.offline)
 	}
 	if len(u.nodes) > 0 {
 		deps_dir := join(work, "deps")
@@ -118,11 +116,7 @@ build_artifact :: proc(root: string, tc: Toolchain, u: Compile_Unit, key: string
 			dest := join(deps_dir, n.name)
 			dirs[n.name] = dest
 			remove_tree(dest)
-			if dir, ok := u.node_dirs[n.name]; ok {
-				copy_tree(dest, dir)
-			} else {
-				export_source(n.name, n.source, dest, u.offline)
-			}
+			export_source(n.name, n.source, dest, u.offline)
 		}
 		check_packages(dirs, u.imports, u.nodes)
 		place_libraries(work, u.libraries)
@@ -207,7 +201,6 @@ build_libraries :: proc(root: string, tc: Toolchain, nodes: []Locked_Dependency,
 				abi        = &l.abi,
 				imports    = n.imports,
 				nodes      = reachable_nodes(n.imports, nodes),
-				node_dirs  = node_dirs,
 				offline    = offline,
 				on_failure = on_failure,
 			}

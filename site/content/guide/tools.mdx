@@ -102,7 +102,7 @@ If the key matches an existing artifact, mead reuses it:
 reusing cached build of tool assetgen (3f9c1a7b2e40)
 ```
 
-mead builds in an isolated working copy (`.mead/build/tool-<name>`), so a build script can't modify cached or installed sources. **If a build fails, the previously installed tool and the lockfile stay unchanged.**
+mead builds in an isolated working copy (`.mead/build/tool-<name>`), so a build script can't modify cached or installed sources. The copy comes from the locked commit, never from the files under `deps/`, so editing those can't change what other projects get. **If a build fails, the previously installed tool and the lockfile stay unchanged.**
 
 ## Toolchain fingerprint
 

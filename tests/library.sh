@@ -89,6 +89,11 @@ expect "a program with a shared library can move" 0 "5 2 GEO! 5" bash -c "cp -r 
 expect "a shared library hides its other symbols" 0 "geo_add geo_count geo_init geo_label" bash -c "nm -D --defined-only '$work/shared/deps/.libs/geo/geo_shared/libgeo_shared.so' | awk 'NF==3 {print \$3}' | sort | xargs"
 expect "installing again builds nothing" 0 "installed 2 dependencies" loud static install --locked --offline
 expect "a second project reuses the cached library" 0 "reusing cached build of library" bash -c "cp -r '$work/static' '$work/again' && rm -rf '$work/again/deps' '$work/again/.mead' && cd '$work/again' && '$mead' install --locked --offline"
+sed -i 's/return a + b/return a + b + 100/' "$work/again/deps/geo/abi/geo.odin"
+sed -i 's/"!"/"?"/' "$work/again/deps/words/src/words.odin"
+rm -rf "$work/cache/artifacts" "$work/again/deps/.libs"
+expect "a library is rebuilt from its commit, not from edited files" 0 'building library "geo_static"' loud again install --locked --offline
+expect "edited files never reach the shared cache" 0 "5 2 GEO! 5" in_project again run app
 expect "installed bindings stay unchanged" 0 'foreign import lib "geo_static"' cat "$work/static/deps/geo/bind_static/geo.odin"
 expect "env describes the contract" 0 "returned memory is freed by: library" in_project static env
 expect "tree names the linked target" 0 "library=geo_static" in_project static tree
