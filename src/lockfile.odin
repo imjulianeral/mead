@@ -337,7 +337,68 @@ load_state :: proc(root: string) -> State {
 		warn("ignoring unreadable %s", state_path(root))
 		return {}
 	}
+	if problem := state_problem(state); problem != "" {
+		warn("ignoring invalid %s: %s", state_path(root), problem)
+		return {}
+	}
 	return state
+}
+
+// Mead never commits its state, but a repository can still contain one. Its
+// names and paths decide what mead deletes and runs, so they need their exact shapes.
+state_problem :: proc(state: State) -> string {
+	check_name :: proc(name: string) -> string {
+		if verr := validate_dependency_name(name); verr != "" {
+			return fmt.aprintf("invalid name %q: %s", name, verr)
+		}
+		return ""
+	}
+	for d in state.dependencies {
+		if problem := check_name(d.name); problem != "" {
+			return problem
+		}
+	}
+	for l in state.libraries {
+		for name in ([]string{l.dependency, l.target}) {
+			if problem := check_name(name); problem != "" {
+				return problem
+			}
+		}
+	}
+	for t in state.tools {
+		if problem := check_name(t.name); problem != "" {
+			return problem
+		}
+		bin := join(state.project_root, "deps", ".tools", t.name, "bin")
+		if !os.is_absolute_path(t.executable) || !path_within(bin, absolute(t.executable)) {
+			return fmt.aprintf("the executable of tool %q is outside its directory", t.name)
+		}
+	}
+	return ""
+}
+
+/*
+Takes the project lock. Mead deletes and replaces files below .mead/ and deps/.
+A repository can contain symlinks at those paths, and following one would
+change files elsewhere, so mead refuses them before it touches anything.
+*/
+lock_project :: proc(root: string) -> File_Lock {
+	refuse_link :: proc(path: string) {
+		if is_symlink(path) {
+			die("%s is a symbolic link; mead deletes and replaces files there, so it must not be a link", path)
+		}
+	}
+	for path in ([]string{".mead", ".mead/bin", ".mead/build", ".mead/editor", ".mead/tmp", ".mead/project.lock", "deps", "deps/.libs", "deps/.tools"}) {
+		refuse_link(join(root, path))
+	}
+	// Mead writes through these directories' entries as well.
+	for parent in ([]string{".mead/bin", "deps/.libs", "deps/.tools"}) {
+		infos, _ := os.read_all_directory_by_path(join(root, parent), context.allocator)
+		for fi in infos {
+			refuse_link(join(root, parent, fi.name))
+		}
+	}
+	return lock_acquire(join(root, ".mead", "project.lock"))
 }
 
 write_state :: proc(root: string, state: State) {

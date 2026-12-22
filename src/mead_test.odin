@@ -193,3 +193,28 @@ file_uris_round_trip :: proc(t: ^testing.T) {
 	testing.expect(t, ok)
 	testing.expect_value(t, back, path)
 }
+
+@(test)
+state_names_and_paths_stay_inside :: proc(t: ^testing.T) {
+	tool :: proc(name, executable: string) -> State {
+		tools := make([]Installed_Tool, 1)
+		tools[0] = {name = name, executable = executable}
+		return {project_root = "/p", tools = tools}
+	}
+	testing.expect_value(t, state_problem({}), "")
+	testing.expect_value(t, state_problem(tool("gen", "/p/deps/.tools/gen/bin/gen")), "")
+	testing.expect_value(t, state_problem(tool("gen", "/p/deps/.tools/gen/bin/sub/gen")), "")
+	for bad in ([]State{
+		{dependencies = {{name = "../../x"}}},
+		{dependencies = {{name = ""}}},
+		{libraries = {{dependency = "..", target = "lib"}}},
+		{libraries = {{dependency = "lib", target = "../x"}}},
+		tool("../x", "/p/deps/.tools/../x/bin/x"),
+		tool("gen", "/p/deps/.tools/gen/bin/../../../../run.sh"),
+		tool("gen", "/p/run.sh"),
+		tool("gen", "deps/.tools/gen/bin/gen"),
+		tool("gen", ""),
+	}) {
+		testing.expectf(t, state_problem(bad) != "", "accepted %v", bad)
+	}
+}

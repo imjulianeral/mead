@@ -46,6 +46,7 @@ exec mead lsp -- "$@"
 - Run `mead install` first. Names resolve only for installed dependencies. After you install or update, mead notices at your next save.
 - "Go to definition" on a dependency opens the installed source under `deps/`. Those files are generated, so don't edit them.
 - Diagnostics, renames, and formatting apply to your own files, with your own import names.
+- mead never changes files behind a symlinked directory. Dependency names in those files resolve only while the file is open in your editor.
 - OLS settings in `ols.json` still work. A relative path in it counts from the generated copy, which has the same layout.
 
 See [`mead lsp`](/cli/lsp) for how it works.

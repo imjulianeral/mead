@@ -67,7 +67,7 @@ install :: proc(opts: Install_Options) {
 		}
 	}
 
-	project_lock := lock_acquire(join(root, ".mead", "project.lock"))
+	project_lock := lock_project(root)
 	defer lock_release(project_lock)
 	tmp_root := join(root, ".mead", "tmp")
 	remove_tree(tmp_root)

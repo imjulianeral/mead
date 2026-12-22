@@ -251,7 +251,7 @@ cmd_build :: proc(args: []string, run_after: bool) {
 		die("target %q is a %s, not an executable", target.name, TARGET_KIND_NAMES[target.kind])
 	}
 
-	project_lock := lock_acquire(join(root, ".mead", "project.lock"))
+	project_lock := lock_project(root)
 	imports, nodes := installed_graph(root, &m)
 	libraries := installed_libraries(root, nodes)
 	tc := find_toolchain()

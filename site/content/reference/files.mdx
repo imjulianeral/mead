@@ -53,6 +53,8 @@ icon: folder-tree
 
 `mead init` adds `/deps/` and `/.mead/` to `.gitignore`.
 
+mead deletes and replaces files in these directories, so it stops with `… is a symbolic link` if one of them is a link. To keep them on another disk, move the whole project, or use a bind mount.
+
 ### `.mead/state.json`
 
 This records what's actually installed on this machine. `build`, `exec`, and `env` read it, and mead uses it to skip re-exporting unchanged dependencies.
@@ -86,7 +88,7 @@ This records what's actually installed on this machine. `build`, `exec`, and `en
 }
 ```
 
-If the file is unreadable, mead warns (`ignoring unreadable …/state.json`) and treats nothing as installed. The next install rebuilds it.
+If the file is unreadable, mead warns (`ignoring unreadable …/state.json`) and treats nothing as installed. It does the same (`ignoring invalid …/state.json: …`) if the file names something outside `deps/`. The next install rebuilds it.
 
 ## Shared cache
 

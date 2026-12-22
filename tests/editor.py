@@ -184,6 +184,44 @@ def fake_server():
     check("open documents recover with the manifest", GENERATED in change["params"]["contentChanges"][0]["text"], change)
     check("the server's exit code is returned", c.close() == 7)
 
+    # Linked directories lead to files that mead does not own.
+    shared = os.path.dirname(ROOT) + "/shared"
+    os.mkdir(shared)
+    with open(shared + "/shared.odin", "w") as f:
+        f.write('package shared\n\nimport "lib"\n')
+    os.chmod(shared + "/shared.odin", 0o600)
+    os.symlink(shared, ROOT + "/shared")
+    c = Client(os.path.join(HERE, "fake_ols.py"))
+    with open(shared + "/shared.odin", "a") as f:
+        f.write("// edited\n")
+    c.notify("workspace/didChangeWatchedFiles", {"changes": []})
+    c.seen()
+    with open(shared + "/shared.odin") as f:
+        text = f.read()
+    check("files behind a linked directory are untouched", text == 'package shared\n\nimport "lib"\n// edited\n' and os.stat(shared + "/shared.odin").st_mode & 0o777 == 0o600, text)
+    c.close()
+    os.remove(ROOT + "/shared")
+
+    elsewhere = os.path.dirname(ROOT) + "/elsewhere"
+    os.makedirs(elsewhere + "/editor")
+    open(elsewhere + "/editor/keep", "w").close()
+    os.rename(ROOT + "/.mead", ROOT + "/mead.aside")
+    os.symlink(elsewhere, ROOT + "/.mead")
+    c = Client(os.path.join(HERE, "fake_ols.py"))
+    note = c.wait_note(lambda n: n.get("method") == "window/showMessage")
+    check("a linked .mead is reported", note and "is a symbolic link" in note["params"]["message"], note)
+    with open(ROOT + "/src/main.odin", "a") as f:
+        f.write("\n")
+    c.notify("workspace/didChangeWatchedFiles", {"changes": []})
+    c.seen()
+    listed = [os.path.join(d, n) for d, dirs, files in os.walk(elsewhere) for n in dirs + files]
+    check("the target of a linked .mead is unchanged", sorted(listed) == [elsewhere + "/editor", elsewhere + "/editor/keep"], listed)
+    c.close()
+    os.remove(ROOT + "/.mead")
+    os.rename(ROOT + "/mead.aside", ROOT + "/.mead")
+    with open(ROOT + "/src/main.odin", "w") as f:
+        f.write(SOURCE)
+
     outside = os.path.dirname(ROOT)
     c = Client(os.path.join(HERE, "fake_ols.py"), cwd=outside, uri="file://" + outside)
     c.open(SOURCE, "file://" + outside + "/x.odin")

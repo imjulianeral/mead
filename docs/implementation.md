@@ -22,11 +22,11 @@ This document records what exists, what the first experiments found, and where t
 | Script | Cases | Subject |
 | --- | --- | --- |
 | `tests/e2e.sh` | 61 | Acceptance cases with local author repositories. |
-| `tests/graph.sh` | 47 | Dependency graphs and overrides. |
+| `tests/graph.sh` | 55 | Dependency graphs and overrides. |
 | `tests/versions.sh` | 25 | Version ranges, alone and across a graph. |
 | `tests/assets.sh` | 31 | Release assets from a fake GitHub API. |
 | `tests/library.sh` | 29 | Compiled libraries and their contracts. |
-| `tests/editor.sh` | 27 | `mead lsp` with a fake server, and with OLS when `MEAD_TEST_OLS` or `PATH` provides it. |
+| `tests/editor.sh` | 30 | `mead lsp` with a fake server, and with OLS when `MEAD_TEST_OLS` or `PATH` provides it. |
 | `tests/release.sh` | 35 | Distribution. |
 
 The release script serves fake GitHub releases from a local server and checks `mead upgrade`, the daily update notice, and `scripts/install.sh` in 35 cases.

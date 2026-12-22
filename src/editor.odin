@@ -43,7 +43,7 @@ cmd_editor_view :: proc(args: []string) {
 	imports: []Locked_Import
 	nodes: []Locked_Dependency
 	libraries: []Built_Library
-	project_lock := lock_acquire(join(root, ".mead", "project.lock"))
+	project_lock := lock_project(root)
 	defer lock_release(project_lock)
 	if len(args) == 0 {
 		m := load_manifest(join(root, MANIFEST_FILE))
@@ -612,6 +612,10 @@ project_files :: proc() -> [dynamic]string {
 			continue
 		}
 		if os.is_directory(path) {
+			// The copy keeps a linked directory as a link, so its files are the originals.
+			if is_symlink(path) {
+				continue
+			}
 			for rel in walk_files(path) {
 				append(&out, join(path, rel))
 			}
@@ -620,6 +624,20 @@ project_files :: proc() -> [dynamic]string {
 		}
 	}
 	return out
+}
+
+// Finds where a project file's generated copy belongs. It reports false when
+// a link leads out of the copy, because mead must not change files there.
+@(private = "file")
+copy_destination :: proc(path: string) -> (generated: string, ok: bool) {
+	generated = to_view_path(path)
+	root, _ := real_path(editor.root)
+	dir := os.dir(generated)
+	for !os.exists(dir) && dir != os.dir(dir) {
+		dir = os.dir(dir)
+	}
+	dir, ok = real_path(dir)
+	return generated, ok && path_within(join(root, ".mead", EDITOR_VIEW, "project"), dir)
 }
 
 // Copies project files that changed on disk since the last look.
@@ -633,12 +651,15 @@ sync_files :: proc() {
 		if !ok || (had && known == stamp) {
 			continue
 		}
+		generated, inside := copy_destination(path)
+		if !inside {
+			continue
+		}
 		text, rok := read_file(path)
 		if !rok {
 			continue
 		}
 		rewritten, _ := rewrite_document(path, text)
-		generated := to_view_path(path)
 		os.make_directory_all(os.dir(generated))
 		// Remove first, so a symlinked file never writes through to its target.
 		os.remove(generated)
@@ -658,7 +679,9 @@ sync_files :: proc() {
 		}
 	}
 	for path in gone {
-		os.remove(to_view_path(path))
+		if generated, inside := copy_destination(path); inside {
+			os.remove(generated)
+		}
 		key, _ := delete_key(&editor.files, path)
 		delete(key, editor.heap)
 	}

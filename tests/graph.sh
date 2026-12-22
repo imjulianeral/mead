@@ -171,4 +171,21 @@ expect "a failed tool graph build keeps the tool" 0 "gen uses 3" in_project tool
 sed 's|"name": "left"|"name": "../left"|' "$work/lock.bak" > "$work/app/mead.lock"
 expect "a lockfile cannot name paths outside deps" fail "invalid dependency name" in_project app install
 
+# So is anything a repository ships at the paths that mead manages
+project hostile ""
+mkdir -p "$work/hostile/.mead" "$work/victim"
+echo keep > "$work/victim/file"
+printf '{"version": 1, "project_root": "%s", "dependencies": [{"name": "../../victim"}]}\n' "$work/hostile" > "$work/hostile/.mead/state.json"
+expect "a state file cannot name paths outside deps" 0 "ignoring invalid" in_project hostile install
+expect "a directory outside the project survives" 0 "keep" cat "$work/victim/file"
+for link in .mead deps deps/.tools; do
+	name=linked_$(basename "$link" | tr -d .)
+	project "$name" "" "$(dep left left 'tag="v1"')"
+	mkdir -p "$work/$name-target/left" "$(dirname "$work/$name/$link")"
+	echo keep > "$work/$name-target/left/file"
+	ln -s "$work/$name-target" "$work/$name/$link"
+	expect "install refuses a linked $link" fail "is a symbolic link" in_project "$name" install
+	expect "the target of a linked $link is unchanged" 0 "./left ./left/file" bash -c "cd '$work/$name-target' && find . -mindepth 1 | sort | xargs"
+done
+
 finish

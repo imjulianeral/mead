@@ -104,6 +104,7 @@ mead: warning: ignoring the invalid author manifest of "geometry": geometry/mead
 | `commit … is unavailable from <url> (ref …). The locked identity no longer exists at the origin.` | The origin no longer serves the locked commit, for example after a force-push. |
 | `dependency "x" has no package directory "p" at <commit>` | The package path doesn't exist. |
 | `dependency "x": package path "p" resolves outside the repository` | A symlink escapes the checkout. |
+| `… is a symbolic link; mead deletes and replaces files there, so it must not be a link` | `deps/`, `.mead/`, or a directory that mead manages inside them is a link. Remove the link. |
 | `conflicting revisions of <url>: …` | Two declarations need different commits. See [Conflicts](/guide/transitive-dependencies#conflicts). |
 | `dependency cycle: …` | Repositories depend on each other. See [Cycles](/guide/transitive-dependencies#cycles). |
 | `dependency name "x" refers to two repositories: …` | See [Directories](/guide/transitive-dependencies#directories). |
