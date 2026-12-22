@@ -86,7 +86,7 @@ That means you can pipe `mead tree` or `mead env` without picking up progress no
 
 ### Locking and atomicity
 
-- `install`, `update`, and `build` take an exclusive `flock` on `.mead/project.lock`, so two mead processes can't modify one project at the same time.
+- `add`, `install`, `update`, and `build` take an exclusive `flock` on `.mead/project.lock` before they read the project, so two mead processes can't modify one project at the same time, and a command that waited sees the other one's changes.
 - Shared cache entries (`git/…`, `artifacts/…`) have their own `.lock` files, so projects that share a cache are safe to run in parallel.
 - Every write to `meade.kdl`, `mead.lock`, and `state.json` goes through a temporary file and a rename.
 

@@ -142,6 +142,8 @@ cmd_add :: proc(args: []string) {
 	}
 
 	root := find_project_root()
+	project_lock := lock_project(root)
+	defer lock_release(project_lock)
 	manifest_file := join(root, MANIFEST_FILE)
 	m := load_manifest(manifest_file)
 	if is_tool {

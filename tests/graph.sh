@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dependency graph tests for mead with local Git origins. Requires git and odin.
+# Dependency graph tests for mead with local Git origins. Requires git, odin, python3, and flock.
 # Usage: tests/graph.sh [path-to-mead]
 set -uo pipefail
 
@@ -166,6 +166,45 @@ publish gen v3
 sed -i 's/gen" tag="v2"/gen" tag="v3"/' "$work/tooled/meade.kdl"
 expect "tool diagnostics name the original source" fail "cmd/main.odin(6:" in_project tooled update gen
 expect "a failed tool graph build keeps the tool" 0 "gen uses 3" in_project tooled exec gen
+
+# Commands that waited for the project lock follow what the other command wrote
+
+# behind_lock <project> <replacement> <file> <mead arguments...>: runs mead while another
+# process holds the project lock, and replaces a project file before that process lets go.
+behind_lock() {
+	local dir="$work/$1" replacement=$2 file=$3 pid
+	shift 3
+	exec 9> "$dir/.mead/project.lock"
+	flock 9
+	(cd "$dir" && exec "$mead" "$@") > "$work/waiting.log" 2>&1 9>&- &
+	pid=$!
+	for _ in $(seq 100); do
+		grep -q "waiting for lock" "$work/waiting.log" && break
+		sleep 0.1
+	done
+	cp "$replacement" "$dir/$file"
+	exec 9>&-
+	wait "$pid"
+}
+manifest race
+printf 'package race\n\nVALUE :: 1\n' > "$work/race/src/race.odin"
+publish race v1
+project waiting "" "$(dep race race 'branch="main"')"
+printf 'package main\n\nimport "core:fmt"\nimport "race"\n\nmain :: proc() {\n\tfmt.println("race", race.VALUE)\n}\n' > "$work/waiting/src/main.odin"
+in_project waiting install
+printf 'package race\n\nVALUE :: 2\n' > "$work/race/src/race.odin"
+publish race v2
+cp -r "$work/waiting" "$work/updated"
+in_project updated update race
+behind_lock waiting "$work/updated/mead.lock" mead.lock install
+expect "an install that waited succeeds" 0 "" test $? = 0
+expect "an install waits for the project lock" 0 "waiting for lock" cat "$work/waiting.log"
+expect "an install that waited keeps the other update" 0 "" cmp "$work/waiting/mead.lock" "$work/updated/mead.lock"
+expect "an install that waited installs the other update" 0 "race 2" in_project waiting run app
+sed 's|^dependencies {|&\n    dependency "right" git="file://'"$work"'/right" tag="v1"|' "$work/waiting/meade.kdl" > "$work/other.kdl"
+behind_lock waiting "$work/other.kdl" meade.kdl add "file://$work/base" --as base --tag v1
+expect "an add that waited succeeds" 0 "" test $? = 0
+expect "an add that waited keeps the other declaration" 0 "3" grep -c "^    dependency " "$work/waiting/meade.kdl"
 
 # Lockfiles are untrusted input
 sed 's|"name": "left"|"name": "../left"|' "$work/lock.bak" > "$work/app/mead.lock"

@@ -44,7 +44,7 @@ icon: folder-tree
 | `deps/.tools/<name>/bin/` | No | The built executable, plus any runtime files the build placed beside it. |
 | `deps/.libs/<name>/<target>/` | No | [Compiled libraries](/guide/compiled-libraries). |
 | `.mead/state.json` | No | Machine-specific install state (below). |
-| `.mead/project.lock` | No | An exclusive `flock` for `install`, `update`, and `build`. |
+| `.mead/project.lock` | No | An exclusive `flock` for `add`, `install`, `update`, and `build`. |
 | `.mead/build/<target>/project/` | No | The [generated build copy](/guide/bare-imports) for each target. |
 | `.mead/build/tool-<name>/` | No | An isolated working copy while a tool builds. mead removes it after a successful build. |
 | `.mead/bin/` | No | Project build outputs, plus the shared libraries they load. |

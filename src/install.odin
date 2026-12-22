@@ -55,6 +55,10 @@ report_resolution :: proc(name: string, previous: ^Locked_Source, src: Locked_So
 
 install :: proc(opts: Install_Options) {
 	root := find_project_root()
+	// Read the project only under its lock. A command that waited for another one
+	// would otherwise undo its changes.
+	project_lock := lock_project(root)
+	defer lock_release(project_lock)
 	m := load_manifest(join(root, MANIFEST_FILE))
 	lock, has_lock := load_lockfile(root)
 	hash := manifest_hash(m)
@@ -67,8 +71,6 @@ install :: proc(opts: Install_Options) {
 		}
 	}
 
-	project_lock := lock_project(root)
-	defer lock_release(project_lock)
 	tmp_root := join(root, ".mead", "tmp")
 	remove_tree(tmp_root)
 	staging := join(tmp_root, unique_suffix())
