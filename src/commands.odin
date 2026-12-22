@@ -3,7 +3,6 @@ package mead
 import "core:fmt"
 import "core:os"
 import "core:slice"
-import "core:strconv"
 import "core:strings"
 
 cmd_init :: proc(args: []string) {
@@ -65,13 +64,15 @@ identifier_from :: proc(s: string) -> string {
 // mead add <git-url> [--as <name>] (--tag|--branch|--rev|--release) <value> [--path <dir>] [--tool [--target <name>]]
 cmd_add :: proc(args: []string) {
 	url, alias, path, target := "", "", "", ""
+	library, distribution := "", ""
 	is_tool := false
 	sel: Selector
+	version_source, prereleases := "", false
 	set_selector :: proc(sel: ^Selector, kind: Selector_Kind, value: string) {
 		if sel.kind != .None {
-			die("choose exactly one of --tag, --branch, --rev, or --release")
+			die("choose exactly one of --tag, --branch, --rev, --release, or --version")
 		}
-		sel^ = {kind, value}
+		sel^ = {kind = kind, value = value}
 	}
 	i := 0
 	next_value :: proc(args: []string, i: ^int) -> string {
@@ -89,6 +90,11 @@ cmd_add :: proc(args: []string) {
 		case "--branch":  set_selector(&sel, .Branch, next_value(args, &i))
 		case "--rev":     set_selector(&sel, .Rev, next_value(args, &i))
 		case "--release": set_selector(&sel, .Release, next_value(args, &i))
+		case "--version": set_selector(&sel, .Version, next_value(args, &i))
+		case "--version-source": version_source = next_value(args, &i)
+		case "--prereleases":    prereleases = true
+		case "--library":        library = next_value(args, &i)
+		case "--distribution":   distribution = next_value(args, &i)
 		case "--path":    path = next_value(args, &i)
 		case "--target":  target = next_value(args, &i)
 		case "--tool":    is_tool = true
@@ -103,10 +109,10 @@ cmd_add :: proc(args: []string) {
 		}
 	}
 	if url == "" {
-		die("usage: mead add <git-url> --as <name> (--tag <tag> | --branch <branch> | --rev <commit> | --release <tag>)")
+		die("usage: mead add <git-url> --as <name> (--tag <tag> | --branch <branch> | --rev <commit> | --release <tag> | --version <range>)")
 	}
 	if sel.kind == .None {
-		die("choose a revision with --tag, --branch, --rev, or --release (see `mead versions %s`)", url)
+		die("choose a revision with --tag, --branch, --rev, --release, or --version (see `mead versions %s`)", url)
 	}
 	if verr := validate_git_url(url); verr != "" {
 		die("git origin %q: %s", url, verr)
@@ -120,6 +126,19 @@ cmd_add :: proc(args: []string) {
 	}
 	if !is_tool && target != "" {
 		die("--target applies to tools; add --tool")
+	}
+	if !is_tool && distribution != "" {
+		die("--distribution applies to tools; add --tool")
+	}
+	if is_tool && library != "" {
+		die("--library applies to dependencies")
+	}
+	if sel.kind != .Version && (version_source != "" || prereleases) {
+		die("--version-source and --prereleases apply to --version")
+	}
+	if sel.kind == .Version {
+		sel.version_source = version_source != "" ? version_source : "tags"
+		sel.prereleases = prereleases
 	}
 
 	root := find_project_root()
@@ -136,7 +155,7 @@ cmd_add :: proc(args: []string) {
 	extra: [dynamic]string
 	line: string
 	if is_tool {
-		append(&extra, "distribution", "build")
+		append(&extra, "distribution", distribution != "" ? distribution : "build")
 		if target != "" && target != alias {
 			append(&extra, "target", target)
 		}
@@ -144,6 +163,9 @@ cmd_add :: proc(args: []string) {
 	} else {
 		if path != "" {
 			append(&extra, "path", path)
+		}
+		if library != "" {
+			append(&extra, "library", library)
 		}
 		line = format_declaration("dependency", alias, url, sel, extra[:])
 	}
@@ -158,74 +180,10 @@ cmd_add :: proc(args: []string) {
 		if err != "" {
 			die("%s", err)
 		}
-		info("%s %s %q resolves to %s", alias, SELECTOR_NAMES[sel.kind], sel.value, short_commit(src.commit))
+		info("%s %s %q resolves to %s%s", alias, SELECTOR_NAMES[sel.kind], sel.value, short_commit(src.commit), sel.kind == .Version ? fmt.aprintf(" (%s)", src.ref) : "")
 	}
 	write_file_atomic(manifest_file, text)
 	info("added %s %q to meade.kdl; run `mead install`", is_tool ? "tool" : "dependency", alias)
-}
-
-// Semantic versions, for ordering discovery output.
-
-Semver :: struct {
-	major, minor, patch: u64,
-	pre:                 string,
-}
-
-parse_semver :: proc(tag: string) -> (v: Semver, ok: bool) {
-	s := strings.trim_prefix(tag, "v")
-	if plus := strings.index_byte(s, '+'); plus >= 0 {
-		s = s[:plus]
-	}
-	if dash := strings.index_byte(s, '-'); dash >= 0 {
-		v.pre = s[dash + 1:]
-		if v.pre == "" {
-			return v, false
-		}
-		s = s[:dash]
-	}
-	parts := strings.split(s, ".")
-	if len(parts) != 3 {
-		return v, false
-	}
-	nums: [3]u64
-	for p, i in parts {
-		if p == "" || (len(p) > 1 && p[0] == '0') {
-			return v, false
-		}
-		n, nok := strconv.parse_u64_of_base(p, 10)
-		if !nok {
-			return v, false
-		}
-		nums[i] = n
-	}
-	v.major, v.minor, v.patch = nums[0], nums[1], nums[2]
-	return v, true
-}
-
-semver_less :: proc(a, b: Semver) -> bool {
-	if a.major != b.major {return a.major < b.major}
-	if a.minor != b.minor {return a.minor < b.minor}
-	if a.patch != b.patch {return a.patch < b.patch}
-	if a.pre == b.pre {return false}
-	if a.pre == "" {return false}
-	if b.pre == "" {return true}
-	ap := strings.split(a.pre, ".")
-	bp := strings.split(b.pre, ".")
-	for i in 0 ..< min(len(ap), len(bp)) {
-		an, a_num := strconv.parse_u64_of_base(ap[i], 10)
-		bn, b_num := strconv.parse_u64_of_base(bp[i], 10)
-		switch {
-		case a_num && b_num:
-			if an != bn {return an < bn}
-		case a_num:
-			return true
-		case b_num:
-			return false
-		case ap[i] != bp[i]:
-			return ap[i] < bp[i]
-		}
-	}
-	return len(ap) < len(bp)
 }
 
 cmd_versions :: proc(args: []string) {
@@ -276,13 +234,22 @@ cmd_versions :: proc(args: []string) {
 		} else if len(releases) == 0 {
 			fmt.println("  none")
 		}
+		described := false
 		for r in releases {
 			status := r.draft ? "draft" : (r.prerelease ? "prerelease" : "stable")
 			commit := tag_commits[r.tag_name]
 			fmt.printfln("  %-24s %-10s id=%d commit=%s%s", r.tag_name, status, r.id, commit != "" ? short_commit(commit) : "(tag not found)", r.name != "" && r.name != r.tag_name ? fmt.aprintf("  %q", r.name) : "")
+			contracts: map[string]string
+			if !described && len(r.assets) > 0 && !r.draft && commit != "" {
+				// Reading a manifest fetches its commit, so only the newest release is described.
+				described = true
+				contracts = asset_contracts(url, r.tag_name, commit)
+			}
 			for a in r.assets {
+				contract, known := contracts[a.name]
+				metadata := known ? contract : contracts != nil ? "none" : "not checked"
 				digest := a.digest != "" ? a.digest : "no digest"
-				fmt.printfln("      asset %s id=%d %d bytes %s; target metadata: none", a.name, a.id, a.size, digest)
+				fmt.printfln("      asset %s id=%d %d bytes %s; target metadata: %s", a.name, a.id, a.size, digest, metadata)
 			}
 		}
 		fmt.println()
@@ -311,6 +278,29 @@ cmd_versions :: proc(args: []string) {
 	}
 }
 
+// Maps asset names to the platforms that the author's manifest declares for them.
+@(private = "file")
+asset_contracts :: proc(url, tag, commit: string) -> map[string]string {
+	out := make(map[string]string)
+	src := Locked_Source{git = url, ref = strings.concatenate({"refs/tags/", tag}), commit = commit, object_format = object_format_for(commit)}
+	repo, ferr := ensure_commit(src, false)
+	if ferr != "" {
+		debug("%s", ferr)
+		return out
+	}
+	text, found := git_show_file(repo, commit, MANIFEST_FILE)
+	m, err := parse_manifest(text, MANIFEST_FILE)
+	if !found || err != "" {
+		return out
+	}
+	for t in m.targets {
+		for a in t.assets {
+			out[a.name] = fmt.aprintf("target %s for %s/%s%s%s", t.name, a.os, a.arch, a.libc != "" ? "/" : "", a.libc)
+		}
+	}
+	return out
+}
+
 cmd_update :: proc(args: []string) {
 	opts := Install_Options{}
 	names: [dynamic]string
@@ -327,9 +317,10 @@ cmd_update :: proc(args: []string) {
 	}
 	root := find_project_root()
 	m := load_manifest(join(root, MANIFEST_FILE))
+	lock, _ := load_lockfile(root)
 	for n in names {
-		if find_dependency(&m, n) == nil && find_tool(&m, n) == nil {
-			die("meade.kdl declares no dependency or tool named %q", n)
+		if find_dependency(&m, n) == nil && find_tool(&m, n) == nil && find_node(lock.dependencies, n) == nil {
+			die("neither meade.kdl nor mead.lock has a dependency or tool named %q", n)
 		}
 	}
 	opts.update = names[:]
@@ -366,7 +357,11 @@ cmd_exec :: proc(args: []string) {
 	}
 	state := load_state(root)
 	t := find_installed_tool(&state, name)
-	exe := join(root, "deps", ".tools", name, "bin", output_name(name, .Executable))
+	exe := ""
+	if t != nil {
+		// Stay correct when the project directory has moved since the installation.
+		exe = join(root, relative_path(state.project_root, t.executable))
+	}
 	if t == nil || !os.is_file(exe) {
 		die("tool %q is not installed; run `mead install`", name)
 	}
@@ -391,26 +386,13 @@ cmd_tree :: proc(args: []string) {
 	}
 	total := len(m.dependencies) + len(m.tools)
 	index := 0
-	branch :: proc(index, total: int) -> string {
-		return index == total - 1 ? "└── " : "├── "
-	}
+	shown: map[string]bool
 	for d in m.dependencies {
-		ld: ^Locked_Dependency
-		if has_lock {
-			ld = find_locked_dependency(&lock, d.name)
+		e := Locked_Import{name = d.name, git = d.git, selector = selector_to_locked(d.selector), library = d.library, package_path = d.path != "" ? d.path : "?"}
+		if locked := find_import(lock.imports, d.name); locked != nil {
+			e.dependency, e.package_path = locked.dependency, locked.package_path
 		}
-		identity := "not locked"
-		pkg := d.path != "" ? d.path : "?"
-		if ld != nil {
-			identity = short_commit(ld.source.commit)
-			pkg = ld.package_path
-		}
-		fmt.printfln("%s%s  %s  %s=%s -> %s  path=%s", branch(index, total), d.name, d.git, SELECTOR_NAMES[d.selector.kind], d.selector.value, identity, pkg)
-		if ld != nil {
-			for sub in ld.dependencies {
-				fmt.printfln("%s    └── %s (author-declared, provided by the project)", index == total - 1 ? " " : "│", sub)
-			}
-		}
+		print_tree_import(e, lock.dependencies, lock.overrides, "", index == total - 1, &shown)
 		index += 1
 	}
 	for t in m.tools {
@@ -419,8 +401,47 @@ cmd_tree :: proc(args: []string) {
 			lt = find_locked_tool(&lock, t.name)
 		}
 		identity := lt != nil ? short_commit(lt.source.commit) : "not locked"
-		fmt.printfln("%stool %s  %s  %s=%s -> %s  target=%s", branch(index, total), t.name, t.git, SELECTOR_NAMES[t.selector.kind], t.selector.value, identity, t.target)
+		last := index == total - 1
+		fmt.printfln("%stool %s  %s  %s -> %s  target=%s", last ? "└── " : "├── ", t.name, t.git, selector_label(selector_to_locked(t.selector)), identity, t.target)
+		if lt != nil {
+			tool_shown: map[string]bool
+			for e, i in lt.imports {
+				print_tree_import(e, lt.dependencies, nil, last ? "    " : "│   ", i == len(lt.imports) - 1, &tool_shown)
+			}
+		}
 		index += 1
+	}
+}
+
+// Prints one bare name and, the first time its repository appears, what it depends on.
+@(private = "file")
+print_tree_import :: proc(e: Locked_Import, nodes: []Locked_Dependency, overrides: []Locked_Override, prefix: string, last: bool, shown: ^map[string]bool) {
+	n := find_node(nodes, e.dependency)
+	git, sel := e.git, e.selector
+	identity, note := "not locked", ""
+	if n != nil {
+		overridden: bool
+		git, sel, overridden = apply_override(overrides, git, sel)
+		identity = short_commit(n.source.commit)
+		if sel.kind == "version" && strings.has_prefix(n.source.ref, "refs/tags/") {
+			identity = fmt.aprintf("%s %s", n.source.ref[len("refs/tags/"):], identity)
+		}
+		if overridden {
+			note = "  (override)"
+		}
+		if e.library != "" {
+			note = fmt.aprintf("  library=%s%s", e.library, note)
+		}
+	}
+	repeated := n != nil && len(n.imports) > 0 && shown[n.name]
+	fmt.printfln("%s%s%s  %s  %s -> %s  path=%s%s%s", prefix, last ? "└── " : "├── ", e.name, git, selector_label(sel), identity, e.package_path, note, repeated ? "  (dependencies shown above)" : "")
+	if n == nil || repeated {
+		return
+	}
+	shown[n.name] = true
+	child_prefix := strings.concatenate({prefix, last ? "    " : "│   "})
+	for child, i in n.imports {
+		print_tree_import(child, nodes, overrides, child_prefix, i == len(n.imports) - 1, shown)
 	}
 }
 
@@ -431,6 +452,7 @@ cmd_env :: proc(args: []string) {
 	root := find_project_root()
 	m := load_manifest(join(root, MANIFEST_FILE))
 	state := load_state(root)
+	lock, _ := load_lockfile(root)
 	fmt.printfln("project  %s", root)
 	fmt.printfln("cache    %s", cache_root())
 	if path, ok := find_executable(get_env("MEAD_ODIN") != "" ? get_env("MEAD_ODIN") : "odin"); ok {
@@ -444,7 +466,7 @@ cmd_env :: proc(args: []string) {
 		fmt.println("  none")
 	}
 	for d in m.dependencies {
-		inst := find_installed_dependency(&state, d.name)
+		inst := find_installed_binding(&state, d.name)
 		if inst == nil {
 			fmt.printfln("  %-16s not installed", d.name)
 			continue
@@ -463,5 +485,19 @@ cmd_env :: proc(args: []string) {
 			continue
 		}
 		fmt.printfln("  %-16s %s  (%s)", t.name, inst.executable, short_commit(inst.commit))
+	}
+	if !has_libraries(lock.dependencies) {
+		return
+	}
+	fmt.println()
+	fmt.println("Compiled libraries:")
+	for n in lock.dependencies {
+		for l in n.libraries {
+			fmt.printfln("  %-16s %s", l.target.name, join(root, "deps", library_dir(n.name, l.target.name), output_name(l.target.name, target_kind(l.target))))
+			if l.abi.init != "" || l.abi.shutdown != "" {
+				fmt.printfln("  %-16s init=%s shutdown=%s", "", l.abi.init != "" ? l.abi.init : "none", l.abi.shutdown != "" ? l.abi.shutdown : "none")
+			}
+			fmt.printfln("  %-16s returned memory is freed by: %s", "", l.abi.memory == "none" ? "nobody (it returns none)" : l.abi.memory)
+		}
 	}
 }

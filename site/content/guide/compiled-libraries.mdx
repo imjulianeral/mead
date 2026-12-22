@@ -1,0 +1,103 @@
+---
+title: Compiled libraries
+description: Link an Odin library as a static or shared library, through the bindings and the binary interface its author declares.
+seo:
+  title: "Static and shared Odin libraries with mead"
+icon: package-check
+---
+
+Most Odin packages are best used **as source**, and that's what a plain `dependency` does. Some authors also offer a compiled library: a fixed set of C symbols, with an Odin bindings package to call them. mead builds that library from the locked source, installs it, and links it into your program.
+
+:::note
+Compiled libraries work on Linux only, and need GNU binutils (`ld`, `objcopy`, `ar`, and `nm`).
+:::
+
+## Use one
+
+Name the author's library target with `library=`:
+
+```kdl meade.kdl
+dependencies {
+    dependency "geometry" git="https://github.com/example-author/geometry.git" tag="v2.0.0" library="geometry_abi"
+}
+```
+
+The bare name now refers to the **bindings package**:
+
+```odin src/main.odin
+import "geometry"
+
+main :: proc() {
+	geometry.init()
+	defer geometry.shutdown()
+	fmt.println(geometry.add(2, 3))
+}
+```
+
+[`mead env`](/cli/env) shows which procedures to call first and last, and who frees memory that the library returns. mead can't call them for you.
+
+A shared library has to be next to the program that uses it, so mead copies it into `.mead/bin/`. When you ship the program, ship both files.
+
+## Offer one
+
+Add an [`abi`](/manifest/targets#abi) node to a library target:
+
+```kdl geometry/meade.kdl
+targets {
+    target "geometry_abi" kind="static-library" path="abi" {
+        abi bindings="bindings" init="geo_init" shutdown="geo_shutdown" memory="none" {
+            exports "geo_init" "geo_shutdown" "geo_add"
+        }
+    }
+}
+```
+
+The implementation exports C procedures. A static library's Odin runtime **doesn't start by itself**, so an `init` procedure has to start it:
+
+```odin geometry/abi/geometry.odin
+package geometry_abi
+
+import "base:runtime"
+
+@(export)
+geo_init :: proc "c" () {
+	context = runtime.default_context()
+	#force_no_inline runtime._startup_runtime()
+}
+
+@(export)
+geo_shutdown :: proc "c" () {
+	context = runtime.default_context()
+	#force_no_inline runtime._cleanup_runtime()
+}
+
+@(export)
+geo_add :: proc "c" (a, b: i32) -> i32 {
+	return a + b
+}
+```
+
+In the bindings, `foreign import` names the **target**. mead replaces the name with the built file:
+
+```odin geometry/bindings/geometry.odin
+package geometry
+
+foreign import lib "geometry_abi"
+
+@(default_calling_convention = "c", link_prefix = "geo_")
+foreign lib {
+	init :: proc() ---
+	shutdown :: proc() ---
+	add :: proc(a, b: i32) -> i32 ---
+}
+```
+
+Run `mead build geometry_abi` to check it. mead makes the same library that your consumers get, and fails if a declared symbol is missing.
+
+## Rules
+
+- **Only the listed symbols are visible.** mead makes everything else in the library local, including its copy of the Odin runtime. That's why the library and your program can each have a runtime.
+- **Each side has its own runtime**, with its own allocators and `context`. Free memory on the side that `memory` names.
+- The library can have source dependencies. They're built into it. It can't depend on another compiled library.
+- mead always builds the library on your machine. It doesn't download prebuilt ones.
+- Builds are cached like [tools](/guide/tools#the-artifact-cache), and the key also covers the binary interface.

@@ -24,11 +24,19 @@ MEAD_CACHE_DIR=/srv/ci-cache/mead mead install --locked
 
 The Odin compiler. A bare name is looked up on `PATH`, and a value that contains `/` is used as a path. The default is `odin`.
 
-mead needs the compiler for `build`, `run`, and for `install`/`update` when the project has tools. It runs `odin version` and `odin root` to identify the toolchain.
+mead needs the compiler for `build`, `run`, and for `install`/`update` when it builds tools or compiled libraries. It runs `odin version` and `odin root` to identify the toolchain.
 
 ```bash
-MEAD_ODIN=~/odin-dev-2026-09/odin mead build
+MEAD_ODIN=~/odin-dev-2026-12/odin mead build
 ```
+
+## `MEAD_OLS`
+
+The Odin language server that [`mead lsp`](/cli/lsp) runs. A bare name is looked up on `PATH`. The default is `ols`.
+
+## `MEAD_GITHUB_API`
+
+A base URL that replaces `https://api.github.com` for `release=` and `version-source="releases"` resolution, `mead versions`, and asset downloads. Use it for a mirror that serves the same API. mead sends your GitHub token there too, so only point it at a server you trust.
 
 ## `GITHUB_TOKEN` / `GH_TOKEN`
 

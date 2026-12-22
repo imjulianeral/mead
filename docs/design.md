@@ -7,7 +7,7 @@ Developer source uses bare names such as `import example "example_pkg"`.
 
 All behavior here is proposed.
 The first implementation milestones form a smaller subset of this design.
-Milestones 1 through 3 are now implemented. [Implementation status](implementation.md) records the details and differences.
+All milestones are now implemented on Linux. [Implementation status](implementation.md) records the details and differences.
 
 ## Distribution and storage
 
@@ -76,12 +76,13 @@ The same format serves consumer projects and author repositories.
 | `package` property `path` | The default source package path for consumers. Default: `.`. |
 | `dependencies { dependency "name" ... }` | Source libraries with bare import names and direct Git origins. |
 | `tools { tool "name" ... }` | Project tools, their direct Git origins, and the author's target names. |
+| `overrides { override "origin" ... }` | One revision, and optionally another `git` origin, for a repository throughout the project's graph. |
 | `targets { target "name" ... }` | Local build targets with kinds and repository-relative paths. |
 | `flags "flag" ...` inside a target | An ordered list of compiler arguments. |
 | `git` | A Git URL. Initially support HTTPS and SSH origins. Credentials never belong in this file. |
 | `tag`, `branch`, `rev`, `release` | Mutually exclusive revision selectors. Exactly one is required. |
 | `path` on a dependency | The repository-relative package directory. It overrides the author's package path. |
-| `distribution` on a tool | `build` or `asset`. The initial tool implementation supports `build`. |
+| `distribution` on a tool | `build` or `asset`. `asset` installs a release binary that the author declares. |
 | `target` on a tool | The named executable target in the author's manifest. |
 
 A `release` selector names the exact GitHub release tag, rather than its display title.
@@ -113,13 +114,13 @@ The consumer must declare external dependencies that those packages require.
 The initial tool build requires an author manifest with an executable target.
 A consumer-defined build target for older repositories is a later extension.
 
-### Future version ranges
+### Version ranges
 
-A later schema extension can introduce `version`, `version-source`, and `prereleases` as an alternative selector.
+`version`, `version-source`, and `prereleases` form an alternative selector.
 `version-source` explicitly chooses Git tags or GitHub release tags.
 Mead compares candidates through SemVer and retains the original tag spelling.
 
-The first range grammar can support exact versions and comma-separated comparisons, such as `>=1.2.0,<2.0.0`.
+The range grammar supports exact versions and comma-separated comparisons, such as `>=1.2.0,<2.0.0`.
 Mead must document this grammar. It does not follow from the SemVer standard.
 Stable releases are the default candidates for a range.
 Tags that do not follow SemVer remain available through exact selectors.
@@ -249,17 +250,16 @@ The initial design has no automatic author-provided shell hooks.
 Mead verifies dependencies and builds in an isolated working directory.
 This directory prevents cache mutations. It is not a security sandbox.
 
-For future `distribution = "asset"` tools, the selected release must declare an exact asset and a compatible target.
+For `distribution = "asset"` tools, the selected release must declare an exact asset and a compatible target.
 The developer can choose a source build instead.
 Mead does not choose a binary solely from filename heuristics.
 Fallback from a requested asset to a source build must be explicit.
 
-An author's future asset contract must describe the OS, architecture, runtime requirements, archive layout, and entry executable.
+An author's asset contract must describe the OS, architecture, runtime requirements, archive layout, and entry executable.
 It must also identify the asset by release ID and asset ID, with a digest.
 Mead preserves required runtime libraries and data files beside the executable.
 Extraction rejects files that escape the installation directory.
 
-Compiled-library support is a separate later feature.
 The author must supply export definitions, bindings, ABI metadata, and static/shared target information.
 Bindings remain necessary even if mead installs a library binary.
 Runtime initialization, allocation ownership, and supported compiler combinations require explicit validation.

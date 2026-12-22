@@ -6,7 +6,7 @@ seo:
 icon: milestone
 ---
 
-mead 0.1.0 implements **design milestones 1 through 3 on Linux**. It's written in Odin and builds with the stock compiler (tested with `dev-2026-09`).
+mead 0.1.0 implements **all six design milestones and the editor integration on Linux**. It's written in Odin and builds with the stock compiler (tested with `dev-2026-12`).
 
 ## Milestones
 
@@ -15,12 +15,12 @@ mead 0.1.0 implements **design milestones 1 through 3 on Linux**. It's written i
 | 1. Manifest and discovery | <Badge color="green">Done</Badge> | A KDL 2.0.0 reader passes all 338 upstream test cases. Schema validation rejects duplicate properties and selectors. `mead versions` lists GitHub releases across pages, version tags in SemVer order, other tags, branches, and prereleases. |
 | 2. Locked source builds | <Badge color="green">Done</Badge> | Bare imports build from root and nested packages. Shared types keep one package identity. `#load` assets work. Original and installed sources stay unchanged. A moved branch or tag keeps the locked commit. |
 | 3. Source-built tools | <Badge color="green">Done</Badge> | Two projects use different tool revisions. A failed build preserves the installed tool and the lockfile. A different compiler binary changes the artifact key. |
-| 4. Dependency graphs | <Badge color="gray">Not started</Badge> | mead reports author-declared dependencies instead of ignoring them. See [Transitive dependencies](/guide/transitive-dependencies). |
-| 5. Release assets and ranges | <Badge color="gray">Not started</Badge> | mead rejects `distribution="asset"` with an explanation. SemVer ordering exists for discovery output. |
-| 6. Compiled libraries | <Badge color="gray">Not started</Badge> | Project targets can use the `static-library` and `shared-library` kinds. Binding contracts don't exist. |
-| Editor integration | <Badge color="gray">Not started</Badge> | Plain OLS can't resolve bare names. |
+| 4. Dependency graphs | <Badge color="green">Done</Badge> | A diamond has one revision and one package identity. Conflicts, cycles, and name collisions fail with their routes. Overrides choose a revision or a fork. Tools have separate graphs. See [Transitive dependencies](/guide/transitive-dependencies). |
+| 5. Release assets and ranges | <Badge color="green">Done</Badge> | Target mismatches, changed bytes, and replaced assets fail. Locked and offline installs send no requests. `1.10.0` is newer than `1.9.0`. See [Release assets](/guide/tools#release-assets) and [Version ranges](/guide/selectors#version-ranges). |
+| 6. Compiled libraries | <Badge color="green">Done</Badge> | Static and shared libraries link and run beside the program's own Odin runtime, and only declared symbols are visible. Linux only. See [Compiled libraries](/guide/compiled-libraries). |
+| Editor integration | <Badge color="green">Done</Badge> | Unsaved text is resolved, diagnostics appear in the original files, and navigation opens installed source. Tested with OLS `dev-2026-12`. See [Editors](/guide/editors). |
 
-`make test` runs the unit tests, the KDL conformance suite, and `tests/e2e.sh`, which checks 61 acceptance cases against local author repositories.
+`make test` runs the unit tests, the KDL conformance suite, and end-to-end scripts for projects, graphs, ranges, assets, compiled libraries, the editor, and releases.
 
 ## Differences from the design
 
@@ -32,14 +32,14 @@ mead 0.1.0 implements **design milestones 1 through 3 on Linux**. It's written i
 - **`mead install` reuses locked declarations** and stops on drift. `--locked` also requires the whole declaration hash to match.
 - **`mead update` without names re-resolves everything.**
 - **The fetch cache is shallow** (`--depth=1`), with a fallback to the locked ref.
+- **Overrides replace exact selections**, but they must satisfy declared version ranges when their commit has a version tag.
+- **Range resolution doesn't backtrack.** mead picks the newest version that satisfies every range, and reports a conflict instead of trying older versions of other repositories.
+- **Compiled libraries are always built locally**, from the locked source.
 - **Submodules aren't fetched**, and mead warns when it sees `.gitmodules`.
 
 ## Not yet implemented
 
-- Recursive dependency graphs, root overrides, and conflict reports (milestone 4).
-- Release-asset tools, digest-verified downloads, and version ranges (milestone 5).
-- Compiled-library contracts and bindings (milestone 6).
-- Editor integration for bare names.
+- Prebuilt library assets, and compiled libraries that depend on other compiled libraries.
 - An export command for air-gapped delivery.
 - Windows and macOS support. mead type-checks for both, but no one has run it on either. On Windows, the package-path containment check doesn't resolve symlinks.
 
@@ -54,6 +54,11 @@ mead 0.1.0 implements **design milestones 1 through 3 on Linux**. It's written i
 | `src/lockfile.odin` | `mead.lock` and `.mead/state.json`. |
 | `src/git.odin` | `git ls-remote`, the shared bare-repository cache, commit export. |
 | `src/http.odin` | A minimal libcurl binding and the GitHub releases client. |
-| `src/install.odin` | Resolution, staging, tool builds, atomic publication. |
+| `src/graph.odin` | Recursive resolution, overrides, conflicts, cycles, and name collisions. |
+| `src/version.odin` | SemVer, version ranges, and version candidates. |
+| `src/install.odin` | Resolution, staging, atomic publication. |
+| `src/artifact.odin` | Isolated tool and library builds, artifact keys, symbol isolation. |
+| `src/asset.odin` | Release assets: platform selection, download, verification, extraction. |
+| `src/editor.odin` | `mead lsp`: the synchronized view and the protocol translation. |
 | `src/adapter.odin` | The build copy, import rewriting, diagnostic mapping. |
 | `src/build.odin` | Toolchain discovery and fingerprints, `build` and `run`. |

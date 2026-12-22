@@ -30,16 +30,20 @@ The dependency name `example_pkg` comes from your manifest. When you run `mead b
 
 ## What mead 0.1.0 does
 
-mead 0.1.0 implements **design milestones 1–3 on Linux**. It can:
+mead 0.1.0 implements **all of its design milestones on Linux**. It can:
 
 - read and validate `meade.kdl` manifests (`schema 1`, KDL v2)
 - list the releases, tags, and branches of a Git origin
 - lock exact commits and install sources under `deps/`
+- install the dependencies of your dependencies, and report conflicts
 - build projects that use bare dependency imports, with the stock compiler
-- build project tools from source and run them with `mead exec`
+- build project tools from source, or install their release binaries, and run them with `mead exec`
+- select versions by [range](/guide/selectors#version-ranges)
+- link [compiled libraries](/guide/compiled-libraries) through their authors' bindings
+- resolve dependency names in your [editor](/guide/editors)
 
-:::warning[Not yet implemented]
-Recursive dependency graphs, release-asset tools, version ranges, compiled libraries, and editor integration are not implemented yet. See [Implementation status](/reference/status).
+:::warning[Linux only]
+mead hasn't been validated on macOS or Windows. See [Implementation status](/reference/status).
 :::
 
 ## Where to next

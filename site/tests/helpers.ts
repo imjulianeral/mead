@@ -95,5 +95,5 @@ export const COMMANDS = [
   "env",
 ] as const;
 
-// Every command with a CLI reference page. `upgrade` manages mead itself, so the honeycomb leaves it out.
-export const CLI_PAGES = [...COMMANDS, "upgrade"] as const;
+// Every command with a CLI reference page. The honeycomb leaves out `lsp`, which editors run, and `upgrade`, which manages mead itself.
+export const CLI_PAGES = [...COMMANDS, "lsp", "upgrade"] as const;

@@ -10,8 +10,19 @@ icon: lock
 
 ```json mead.lock lineNumbers
 {
-  "version": 1,
+  "version": 2,
   "manifest_hash": "sha256:1f2aeeff7fcff232285a08c3412f5a1da46f6ff90f9cd919e981278306508764",
+  "overrides": [],
+  "imports": [
+    {
+      "name": "example_pkg",
+      "git": "https://github.com/example-author/geometry.git",
+      "selector": { "kind": "release", "value": "v1.2.3" },
+      "requested_path": "src/geometry",
+      "dependency": "example_pkg",
+      "package_path": "src/geometry"
+    }
+  ],
   "dependencies": [
     {
       "name": "example_pkg",
@@ -23,10 +34,9 @@ icon: lock
         "commit": "6e93eafa715d63bd5812728df4b8c8ff2b70f3ce",
         "release_id": 184467201
       },
-      "requested_path": "src/geometry",
       "package_path": "src/geometry",
       "author_manifest": true,
-      "dependencies": []
+      "imports": []
     }
   ],
   "tools": [
@@ -46,7 +56,9 @@ icon: lock
         "kind": "executable",
         "path": "cmd/assetgen",
         "flags": ["-o:speed"]
-      }
+      },
+      "imports": [],
+      "dependencies": []
     }
   ]
 }
@@ -57,19 +69,29 @@ icon: lock
 <TypeTable
   type={{
     version: {
-      type: "1",
+      type: "2",
       required: true,
-      description: "The lockfile format version. Any other value is rejected: `has unsupported lockfile version 2 (this mead writes version 1)`.",
+      description: "The lockfile format version. `mead install` upgrades version 1, which predates dependency graphs, and keeps its commits. Any other value is rejected: `has unsupported lockfile version 3 (this mead writes version 2)`.",
     },
     manifest_hash: {
       type: "string",
       required: true,
       description: "`sha256:` followed by the hex digest of the canonical declaration text (see below). `install --locked` compares it with the current manifest.",
     },
+    overrides: {
+      type: "{ origin, git, selector }[]",
+      required: true,
+      description: "The manifest's [overrides](/manifest/overrides).",
+    },
+    imports: {
+      type: "LockedImport[]",
+      required: true,
+      description: "One entry per manifest dependency, in manifest order.",
+    },
     dependencies: {
       type: "LockedDependency[]",
       required: true,
-      description: "One entry per manifest dependency, in manifest order.",
+      description: "One entry per repository in the [dependency graph](/guide/transitive-dependencies). The project's own dependencies come first.",
     },
     tools: {
       type: "LockedTool[]",
@@ -88,12 +110,12 @@ The exact identity of one Git source. Dependencies and tools share this shape.
     git: {
       type: "string",
       required: true,
-      description: "The origin, copied from the manifest. It's validated when the lockfile loads.",
+      description: "The origin that mead fetches from, after overrides. It's validated when the lockfile loads.",
     },
     selector: {
       type: "{ kind, value }",
       required: true,
-      description: "The manifest selector: `kind` is `tag`, `branch`, `rev`, or `release`.",
+      description: "The selector that chose the commit: `kind` is `tag`, `branch`, `rev`, `release`, or `version`. A `version` selector also has `version_source`, and `prereleases` when it is true.",
     },
     ref: {
       type: "string",
@@ -113,8 +135,32 @@ The exact identity of one Git source. Dependencies and tools share this shape.
     release_id: {
       type: "integer",
       required: true,
-      description: "The GitHub release ID for `release` selectors, otherwise `0`.",
+      description: "The GitHub release ID when the revision came from a release, otherwise `0`.",
     },
+  }}
+/>
+
+## LockedImport
+
+One bare name that a manifest binds to a dependency.
+
+<TypeTable
+  type={{
+    name: { type: "string", required: true, description: "The bare import name." },
+    git: { type: "string", required: true, description: "The declared origin, before overrides." },
+    selector: { type: "{ kind, value }", required: true, description: "The declared selector, before overrides." },
+    requested_path: {
+      type: "string",
+      required: true,
+      description: "The declaration's `path=`, or empty. In your project's own imports, a change here counts as a changed declaration.",
+    },
+    dependency: { type: "string", required: true, description: "The LockedDependency that the name refers to." },
+    package_path: {
+      type: "string",
+      required: true,
+      description: "The package directory inside the checkout that the bare name resolves to. It comes from the declaration's path, then the author's package path, then `.`. For a compiled library, it's the bindings package.",
+    },
+    library: { type: "string", description: "The library target that the declaration selects. Left out for source packages." },
   }}
 />
 
@@ -122,27 +168,18 @@ The exact identity of one Git source. Dependencies and tools share this shape.
 
 <TypeTable
   type={{
-    name: { type: "string", required: true, description: "The manifest name." },
+    name: { type: "string", required: true, description: "The directory name under deps/." },
     source: { type: "LockedSource", required: true, description: "See above." },
-    requested_path: {
-      type: "string",
-      required: true,
-      description: "The consumer's `path=` override, or empty. A change here counts as a changed declaration.",
-    },
-    package_path: {
-      type: "string",
-      required: true,
-      description: "The package directory inside the checkout that the bare name resolves to. It comes from the consumer's path, then the author's package path, then `.`.",
-    },
+    package_path: { type: "string", required: true, description: "The author's default package path, or `.`." },
     author_manifest: {
       type: "boolean",
       required: true,
-      description: "Whether the dependency's repository had a valid meade.kdl at the locked commit. This decides which [name scope](/guide/transitive-dependencies#name-scopes) its imports use.",
+      description: "Whether the dependency's repository had a valid meade.kdl at the locked commit. This decides which [names](/guide/transitive-dependencies#names) its code can import.",
     },
-    dependencies: {
-      type: "string[]",
-      required: true,
-      description: "Bare names that the author's manifest declares as its own dependencies. The project provides them.",
+    imports: { type: "LockedImport[]", required: true, description: "The names that the author's manifest declares." },
+    libraries: {
+      type: "{ target, abi }[]",
+      description: "The [compiled libraries](/guide/compiled-libraries) that the graph links from this repository, with the author's target and contract at the locked commit. Left out when there are none.",
     },
   }}
 />
@@ -153,11 +190,17 @@ The exact identity of one Git source. Dependencies and tools share this shape.
   type={{
     name: { type: "string", required: true, description: "The manifest name." },
     source: { type: "LockedSource", required: true, description: "See above." },
-    distribution: { type: "\"build\"", required: true, description: "Copied from the manifest." },
+    distribution: { type: "\"build\" | \"asset\"", required: true, description: "Copied from the manifest." },
     target: {
       type: "{ name, kind, path, flags }",
       required: true,
       description: "The author's target definition **at the locked commit**. If a later install sees a different path or different flags at the same commit, it fails: `the author's target at the locked commit differs from mead.lock`.",
+    },
+    imports: { type: "LockedImport[]", required: true, description: "The names that the tool's own manifest declares." },
+    dependencies: { type: "LockedDependency[]", required: true, description: "The tool's own graph, separate from the project's." },
+    assets: {
+      type: "{ contract, id, digest }[]",
+      description: "Asset tools only. The author's [asset](/manifest/targets#asset) declaration, the GitHub asset ID, and the SHA-256 digest, for every declared platform. The digest is empty when GitHub reports none and nobody has downloaded that asset yet. `--locked` refuses such an asset.",
     },
   }}
 />
@@ -169,8 +212,11 @@ The hash covers one line per declaration, with fields separated by NUL bytes, in
 ```txt
 dependency␀<name>␀<git>␀<selector kind>␀<selector value>␀<path>
 tool␀<name>␀<git>␀<selector kind>␀<selector value>␀<distribution>␀<target>
+override␀<origin>␀<git>␀<selector kind>␀<selector value>
 target␀<name>␀<kind>␀<path>[␀<flag>…]
 ```
+
+Version range options, `library`, `asset`, and `abi` add fields to their declaration's line only when you use them.
 
 `schema`, `package`, comments, whitespace, and property order don't affect it. Reformatting the manifest never invalidates the lock.
 
@@ -183,4 +229,6 @@ mead: error: /…/mead.lock is not a valid mead lockfile: …
 mead: error: /…/mead.lock: "geometry" has an invalid commit ID "6e93ea"
 mead: error: /…/mead.lock: "geometry" has an invalid ref "tags/v1"
 mead: error: /…/mead.lock: "geometry" has an invalid origin: …
+mead: error: /…/mead.lock: "geometry" has an invalid package path "../src"
+mead: error: /…/mead.lock: "geometry" refers to the missing dependency "math"
 ```

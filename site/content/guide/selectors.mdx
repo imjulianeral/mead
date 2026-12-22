@@ -1,6 +1,6 @@
 ---
 title: Revision selectors
-description: Every dependency and tool chooses exactly one revision with tag, branch, rev, or release. mead resolves the selector to an exact commit and locks that commit.
+description: Choose one revision for each dependency and tool with a tag, branch, commit, release, or version range. mead locks the exact commit it resolves to.
 seo:
   title: "Revision selectors: tag, branch, rev, release"
 icon: git-commit-horizontal
@@ -14,15 +14,35 @@ A **selection** is an origin plus exactly one revision selector. Each selector i
 | Branch | `branch="main"` | `--branch main` | `git ls-remote`, `refs/heads/<branch>` | `refs/heads/main` |
 | Commit | `rev="0123…4567"` | `--rev 0123…4567` | Nothing. The value is the commit. | empty |
 | GitHub release | `release="v1.2.3"` | `--release v1.2.3` | GitHub API `releases/tags/<tag>`, then the tag's commit | `refs/tags/v1.2.3` |
+| Version range | `version=">=1.2.0,<2.0.0"` | `--version ">=1.2.0,<2.0.0"` | The newest matching version among the origin's tags or releases | the selected tag, such as `refs/tags/v1.10.0` |
 
 ## Rules
 
 - **Exactly one.** A declaration with zero selectors, or with two, is a manifest error:
-  `` "x" has both `tag` and `branch`; choose exactly one of tag, branch, rev, or release ``.
+  `` "x" has both `tag` and `branch`; choose exactly one of tag, branch, rev, release, or version ``.
 - **Non-empty strings.** Each selector value must be a non-empty string.
 - **`rev` is a full commit ID.** A `rev` must have 40 hex characters (SHA-1) or 64 (SHA-256). mead lowercases it. It doesn't accept abbreviated IDs, because they can't be resolved remotely or locked exactly.
 - **Ref names follow Git's rules.** Tag, branch, and release values can't start with `-`. They can't contain whitespace, control characters, `~ ^ : ? * [ \`, `..`, or `@{`, and they can't end in `.lock` or `/`.
 - **`release` needs GitHub.** For other hosts, use `tag=` instead. mead rejects draft releases and accepts prereleases.
+
+## Version ranges
+
+A range is a comma-separated list of comparators, and a version has to satisfy **all** of them. The comparators are `=`, `>`, `>=`, `<`, and `<=`, each followed by a complete `MAJOR.MINOR.PATCH` version. A bare version means exactly that version. There is no `^` or `~`.
+
+```kdl meade.kdl
+dependencies {
+    dependency "image" git="https://github.com/example-author/image.git" version=">=1.2.0,<2.0.0"
+    dependency "noise" git="https://github.com/example-author/noise.git" version=">=0.4.0" version-source="releases" prereleases=#true
+}
+```
+
+- mead picks the **newest** matching version. Versions compare as numbers, so `1.10.0` is newer than `1.9.0`.
+- `version-source="tags"` (the default) looks at Git tags. `"releases"` looks at GitHub releases and ignores tags that have none.
+- Prereleases don't match unless you set `prereleases=#true`, or name one with `=`, such as `version="=2.0.0-rc.1"`.
+- A tag counts as a version with or without a leading `v`. If two tags spell the same version on different commits, mead stops and asks you to choose with `tag=`.
+- When several manifests in a [graph](/guide/transitive-dependencies) give ranges for one repository, mead picks the newest version that satisfies them all, or reports the conflict.
+
+The lockfile records the selected tag and commit. A newer version changes nothing until you run `mead update`.
 
 ## Locking
 

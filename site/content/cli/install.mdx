@@ -36,16 +36,16 @@ You can combine both: `mead install --locked --offline` reproduces an install ex
     With `--locked`, mead verifies that the lockfile exists and that its declaration hash matches the manifest.
   </Step>
   <Step title="Plan">
-    For each dependency and tool, if a locked entry exists, mead checks that the declaration still matches it (origin, selector, `path`; for tools also `distribution` and `target`) and reuses the locked commit. Otherwise mead resolves the selector at the origin and prints `resolved <name>: <kind> <value> -> <commit>`.
+    For each dependency and tool, if a locked entry exists, mead checks that the declaration still matches it (origin, selector, `path`; for tools also `distribution` and `target`) and reuses the locked commit. Otherwise mead resolves the selector at the origin and prints `resolved <name>: <kind> <value> -> <commit>`. mead then reads each dependency's author manifest and plans its dependencies the same way. See [Transitive dependencies](/guide/transitive-dependencies).
   </Step>
   <Step title="Fetch & stage dependencies">
-    If a dependency is already installed at the right commit, mead leaves it in place. Otherwise mead makes sure the commit is in the shared cache, then exports its full tree into `.mead/tmp/<id>/deps/<name>`. mead then reads the author manifest, chooses the package path, checks that it stays inside the checkout (after resolving symlinks), and checks the author's own dependencies.
+    If a dependency is already installed at the right commit, mead leaves it in place. Otherwise mead makes sure the commit is in the shared cache, then exports its full tree into `.mead/tmp/<id>/deps/<name>`. mead then checks that every package path exists and stays inside the checkout (after resolving symlinks).
   </Step>
   <Step title="Build tools">
     mead locates the Odin toolchain (only if the project has tools). For each tool it stages the source, validates the author's target, computes the artifact key, and builds the tool, or reuses a cached artifact. See [Project tools](/guide/tools).
   </Step>
   <Step title="Publish">
-    mead swaps each staged directory into `deps/` with a rename and removes the old content only after the new content is in place. It removes installations that the manifest no longer declares, writes `mead.lock` (only if it changed) and `.mead/state.json`, and deletes `.mead/tmp/`.
+    mead swaps each staged directory into `deps/` with a rename and removes the old content only after the new content is in place. It removes installations that the graph no longer contains, writes `mead.lock` (only if it changed) and `.mead/state.json`, and deletes `.mead/tmp/`.
   </Step>
 </Steps>
 
@@ -88,7 +88,7 @@ If the author manifest is **invalid**, the install fails unless you set `path=` 
 ```txt
 mead: warning: geometry uses Git submodules, which mead does not fetch
 mead: warning: dependency "geometry": src/geometry contains no .odin files
-mead: warning: ignoring the invalid author manifest of "geometry": deps/geometry/meade.kdl:3:1: …
+mead: warning: ignoring the invalid author manifest of "geometry": geometry/meade.kdl:3:1: …
 ```
 
 ## Errors
@@ -98,12 +98,15 @@ mead: warning: ignoring the invalid author manifest of "geometry": deps/geometry
 | `--locked needs an existing mead.lock` | `--locked` without a lockfile. |
 | `` meade.kdl changed since mead.lock was written; run `mead install` without --locked, or `mead update <name>` `` | The declaration hash differs. |
 | `` the declaration of "x" in meade.kdl differs from mead.lock; run `mead update x` to resolve it again `` | You edited a locked declaration. |
-| `"x" is not locked, and --offline forbids resolving it` | A new declaration with `--offline`. |
+| `the project -> x is not locked, and --offline forbids resolving it` | A new selection with `--offline`. |
+| `` the project -> x is not in mead.lock, and --locked forbids resolving it; … `` | The lockfile is missing part of the graph, usually because an older mead wrote it. |
 | `commit … of <url> is not in the local cache, and --offline forbids network access` | The cache is missing a locked commit. |
 | `commit … is unavailable from <url> (ref …). The locked identity no longer exists at the origin.` | The origin no longer serves the locked commit, for example after a force-push. |
 | `dependency "x" has no package directory "p" at <commit>` | The package path doesn't exist. |
 | `dependency "x": package path "p" resolves outside the repository` | A symlink escapes the checkout. |
-| `dependency "x" declares its own dependencies, and mead does not install dependencies transitively yet.` | See [Transitive dependencies](/guide/transitive-dependencies). |
-| `cannot read the author manifest of "x": …` | The author's `meade.kdl` is invalid and you didn't set `path=`. |
+| `conflicting revisions of <url>: …` | Two declarations need different commits. See [Conflicts](/guide/transitive-dependencies#conflicts). |
+| `dependency cycle: …` | Repositories depend on each other. See [Cycles](/guide/transitive-dependencies#cycles). |
+| `dependency name "x" refers to two repositories: …` | See [Directories](/guide/transitive-dependencies#directories). |
+| `cannot read the author manifest of the project -> x: …` | The author's `meade.kdl` is invalid and you didn't set `path=`. |
 | `building tool "x" failed; the previously installed tool is unchanged` | The compiler failed. Its diagnostics are printed above. |
 | `` cannot find the Odin compiler `odin` on PATH (set MEAD_ODIN to its location) `` | The project has tools, but there's no compiler. |

@@ -83,7 +83,7 @@ manifest_insertion_keeps_text :: proc(t: ^testing.T) {
 	src := "schema 1\n// keep me\ndependencies {\n    dependency \"a\" git=\"https://x.invalid/a\" tag=\"1\" // trailing\n}\n"
 	m, err := parse_manifest(src, "meade.kdl")
 	testing.expect_value(t, err, "")
-	line := format_declaration("dependency", "b", "https://x.invalid/b", Selector{.Tag, "2"}, nil)
+	line := format_declaration("dependency", "b", "https://x.invalid/b", Selector{kind = .Tag, value = "2"}, nil)
 	out := insert_into_block(m, "dependencies", line)
 	testing.expect_value(t, out, "schema 1\n// keep me\ndependencies {\n    dependency \"a\" git=\"https://x.invalid/a\" tag=\"1\" // trailing\n    dependency \"b\" git=\"https://x.invalid/b\" tag=\"2\"\n}\n")
 
@@ -123,4 +123,73 @@ release_versions :: proc(t: ^testing.T) {
 	testing.expect(t, !is_newer_release("nightly"), "non-SemVer tags never count as newer")
 	testing.expect(t, !is_newer_release(""))
 	testing.expect(t, strings.has_prefix(release_asset_name(), "mead-"))
+}
+
+@(test)
+origins_are_identified_by_repository :: proc(t: ^testing.T) {
+	key := origin_key("https://github.com/Author/Image.git")
+	testing.expect_value(t, origin_key("git@github.com:author/image.git"), key)
+	testing.expect_value(t, origin_key("ssh://git@github.com/author/image"), key)
+	testing.expect_value(t, origin_key("https://GitHub.com/author/image/"), key)
+	testing.expect(t, origin_key("https://github.com/author/image2") != key)
+	testing.expect(t, origin_key("https://gitlab.com/author/image") != key)
+	testing.expect(t, origin_key("https://x.invalid/a/Image") != origin_key("https://x.invalid/a/image"), "other hosts can be case-sensitive")
+	testing.expect(t, origin_key("file:///a/x.git") != origin_key("file:///a/x"), "local paths are exact")
+}
+
+@(test)
+overrides_extend_the_declaration_hash :: proc(t: ^testing.T) {
+	plain, _ := parse_manifest("schema 1\n", "meade.kdl")
+	m, err := parse_manifest("schema 1\noverrides {\n    override \"https://x.invalid/a\" tag=\"1\"\n}\n", "meade.kdl")
+	testing.expect_value(t, err, "")
+	testing.expect_value(t, len(m.overrides), 1)
+	testing.expect_value(t, m.overrides[0].git, "https://x.invalid/a")
+	testing.expect(t, manifest_hash(m) != manifest_hash(plain))
+	_, err = parse_manifest("schema 1\noverrides {\n    override \"https://x.invalid/a\" tag=\"1\"\n    override \"https://x.invalid/a.git\" tag=\"2\"\n}\n", "meade.kdl")
+	testing.expect(t, strings.contains(err, "duplicate override"))
+	_, err = parse_manifest("schema 1\noverrides {\n    override \"https://x.invalid/a\"\n}\n", "meade.kdl")
+	testing.expect(t, strings.contains(err, "needs one revision selector"))
+}
+
+@(test)
+version_ranges_compare_numerically :: proc(t: ^testing.T) {
+	matches :: proc(range, version: string) -> bool {
+		r, err := parse_version_range(range)
+		v, ok := parse_semver(version)
+		return err == "" && ok && range_contains(r, v, v.pre != "", false)
+	}
+	testing.expect(t, matches(">=1.2.0,<2.0.0", "1.10.0"))
+	testing.expect(t, matches(">=1.2.0, <2.0.0", "v1.2.0"))
+	testing.expect(t, !matches(">=1.2.0,<2.0.0", "2.0.0"))
+	testing.expect(t, !matches(">=1.2.0,<2.0.0", "1.1.9"))
+	testing.expect(t, matches("1.2.3", "1.2.3"))
+	testing.expect(t, !matches("1.2.3", "1.2.4"))
+	for bad in ([]string{"", "^1.2.3", ">=1.2", ">=1.0.0,", "latest"}) {
+		_, err := parse_version_range(bad)
+		testing.expectf(t, err != "", "%q must be rejected", bad)
+	}
+}
+
+@(test)
+editor_columns_map_both_ways :: proc(t: ^testing.T) {
+	// a line with two rewritten literals: 10..15 becomes 20 long, 20..25 becomes 8 long
+	edits := []Column_Edit{{0, 10, 5, 20}, {0, 20, 5, 8}}
+	for pair in ([][2]int{{0, 0}, {10, 10}, {15, 30}, {18, 33}, {20, 35}, {25, 43}, {30, 48}}) {
+		testing.expect_value(t, map_column(edits, 0, pair[0], false), pair[1])
+		testing.expect_value(t, map_column(edits, 0, pair[1], true), pair[0])
+	}
+	testing.expect_value(t, map_column(edits, 1, 30, false), 30)
+	testing.expect_value(t, map_column(edits, 0, 22, true), 10)
+	testing.expect_value(t, map_column(edits, 0, 22, true, true), 15)
+	testing.expect_value(t, utf16_len("é𝄞a"), 4)
+}
+
+@(test)
+file_uris_round_trip :: proc(t: ^testing.T) {
+	path := "/home/a b/é#x.odin"
+	uri := path_to_uri(path)
+	testing.expect_value(t, uri, "file:///home/a%20b/%C3%A9%23x.odin")
+	back, ok := uri_to_path(uri)
+	testing.expect(t, ok)
+	testing.expect_value(t, back, path)
 }

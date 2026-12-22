@@ -63,6 +63,8 @@ mead forwards compiler stdout and stderr. Before printing, it rewrites generated
 | `` dependency "x" is not locked; run `mead install` `` | The dependency is declared but not locked. |
 | `` the declaration of "x" changed since mead.lock was written; run `mead update x` `` | The manifest and lockfile disagree. |
 | `` dependency "x" is not installed at its locked commit; run `mead install` `` | `deps/` is stale or missing. |
+| `` mead.lock was written by an older mead; run `mead install` to update it `` | The lockfile predates dependency graphs. |
+| `` the overrides changed since mead.lock was written; run `mead install` `` | You edited `overrides`. |
 | `target "x": package directory … does not exist` | The target's `path` doesn't exist. |
 | `…: import "x" is ambiguous in the project: …` | A dependency name collides with a local package. See [Ambiguity](/guide/bare-imports#ambiguity). |
 | `build of x failed` | The compiler exited non-zero. |

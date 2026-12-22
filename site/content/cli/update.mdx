@@ -19,7 +19,7 @@ sidebar:
     "name...": {
       type: "string[]",
       default: "every dependency and tool",
-      description: "Dependency or tool names from meade.kdl. Selections you don't name keep their locked commits.",
+      description: "Dependency or tool names from meade.kdl, or [transitive dependency](/guide/transitive-dependencies) names from mead.lock. A dependency is refreshed for everything that uses it, and a tool is refreshed with its whole graph. Selections you don't name keep their locked commits.",
     },
   }}
 />
@@ -48,7 +48,7 @@ installed 4 dependencies and 1 tool
 
 | Message | Cause |
 | --- | --- |
-| `meade.kdl declares no dependency or tool named "x"` | Unknown name. |
+| `neither meade.kdl nor mead.lock has a dependency or tool named "x"` | Unknown name. |
 | `update resolves selections at their origins and cannot run offline` | `--offline` isn't accepted. |
 | `unknown option "-x" for update` | `update` has no other options. |
 

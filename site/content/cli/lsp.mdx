@@ -1,0 +1,51 @@
+---
+title: mead lsp
+description: Run the Odin language server for your editor, with bare dependency names resolved to the installed packages.
+seo:
+  title: "mead lsp: OLS with Odin dependency names"
+icon: square-code
+sidebar:
+  label: lsp
+---
+
+<Synopsis cmd="mead lsp [-- args...]" />
+
+`lsp` runs [OLS](https://github.com/DanielGavin/ols) and speaks the Language Server Protocol on stdin and stdout. Your editor starts it in place of `ols`. For editor settings, see [Editors](/guide/editors).
+
+## Arguments
+
+<TypeTable
+  type={{
+    "-- args...": {
+      type: "string...",
+      description: "Arguments for OLS.",
+    },
+  }}
+/>
+
+mead finds OLS through [`MEAD_OLS`](/reference/environment#mead_ols), or as `ols` on `PATH`.
+
+## What it does
+
+<Steps>
+  <Step title="Generates a copy">
+    mead creates the same rewritten copy that a [build](/guide/bare-imports) uses, in `.mead/editor/project/`, and opens OLS there.
+  </Step>
+  <Step title="Keeps it current">
+    It rewrites the text you type in memory, copies saved files, and generates the copy again when `meade.kdl`, `mead.lock`, or the installation changes.
+  </Step>
+  <Step title="Translates the protocol">
+    Paths, URIs, and columns in every message refer to your original files and to the packages under `deps/`. Edits from OLS keep your import names.
+  </Step>
+</Steps>
+
+If the project isn't installed or the manifest has an error, the editor shows mead's message. The session keeps working, without dependency names, until you fix it. Outside a mead project, `mead lsp` passes everything through to OLS unchanged.
+
+## Errors
+
+| Message | Cause |
+| --- | --- |
+| `` cannot find the Odin language server `ols` on PATH (set MEAD_OLS to its location) `` | OLS isn't installed. |
+| `unknown argument "x" for lsp (pass OLS arguments after --)` | An argument before `--`. |
+
+Otherwise `lsp` exits with the exit code of OLS.

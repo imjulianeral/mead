@@ -58,6 +58,73 @@ Targets serve two purposes. **Your project builds them** with [`mead build`](/cl
       type: "string...",
       description: "At most one `flags` node. Its arguments are extra compiler arguments, passed in order after mead's own. Every flag must be a string that starts with `-`.",
     },
+    asset: {
+      type: "node",
+      description: "Executable targets only. A prebuilt release file for one platform. See [asset](#asset).",
+    },
+    abi: {
+      type: "node",
+      description: "Library targets only, at most one. The binary interface that lets other projects link the library. See [abi](#abi).",
+    },
+  }}
+/>
+
+## `asset`
+
+Tells consumers with [`distribution="asset"`](/guide/tools#release-assets) which release file fits which platform. The argument is the file's exact name in the GitHub release.
+
+```kdl
+asset "assetgen-linux-amd64.tar.gz" os="linux" arch="amd64" libc="glibc" entry="assetgen/bin/assetgen" {
+    requires "libcurl.so.4"
+}
+```
+
+<TypeTable
+  type={{
+    os: { type: "\"linux\" | \"macos\" | \"windows\"", required: true, description: "The operating system." },
+    arch: { type: "\"amd64\" | \"arm64\"", required: true, description: "The processor architecture." },
+    libc: {
+      type: "\"glibc\" | \"musl\"",
+      description: "The C library a Linux binary needs. Leave it out for a static binary.",
+    },
+    entry: {
+      type: "string",
+      description: "The executable's path inside an archive. Leave it out when the asset is the executable itself.",
+    },
+    requires: {
+      type: "string...",
+      description: "Child node. What the binary needs at run time. mead shows it after installation.",
+    },
+  }}
+/>
+
+## `abi`
+
+Declares the binary interface of a library target. Consumers select it with [`library=`](/guide/compiled-libraries).
+
+```kdl
+target "geometry_abi" kind="static-library" path="abi" {
+    abi bindings="bindings" init="geo_init" shutdown="geo_shutdown" memory="library" {
+        exports "geo_init" "geo_shutdown" "geo_add"
+    }
+}
+```
+
+<TypeTable
+  type={{
+    bindings: { type: "string", required: true, description: "The Odin package that consumers import. Its `foreign import` names the target." },
+    exports: {
+      type: "string...",
+      required: true,
+      description: "Child node. Every exported C symbol. mead hides all others and fails if one of these is missing.",
+    },
+    memory: {
+      type: "\"none\" | \"caller\" | \"library\"",
+      required: true,
+      description: "Who frees memory that the library returns. `none` means that it returns none.",
+    },
+    init: { type: "string", description: "An exported procedure that consumers must call first." },
+    shutdown: { type: "string", description: "An exported procedure that consumers call last." },
   }}
 />
 
@@ -78,7 +145,3 @@ mead: error: meade.kdl:14:15: flag "-out:bin/app": mead controls this compiler a
 ```
 
 Everything else, such as `-o:speed`, `-debug`, `-define:…`, `-vet`, or `-extra-linker-flags:…`, passes through.
-
-:::note
-Library kinds work for **your own** targets today. Compiled-library contracts and bindings for *consumers* are milestone 6.
-:::

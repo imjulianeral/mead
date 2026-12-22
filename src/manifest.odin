@@ -15,6 +15,7 @@ Selector_Kind :: enum {
 	Branch,
 	Rev,
 	Release,
+	Version,
 }
 
 SELECTOR_NAMES := [Selector_Kind]string {
@@ -23,11 +24,16 @@ SELECTOR_NAMES := [Selector_Kind]string {
 	.Branch  = "branch",
 	.Rev     = "rev",
 	.Release = "release",
+	.Version = "version",
 }
 
 Selector :: struct {
-	kind:  Selector_Kind,
-	value: string,
+	kind:           Selector_Kind,
+	// For a version selector, the range.
+	value:          string,
+	// `tags` or `releases` for a version selector, otherwise empty.
+	version_source: string,
+	prereleases:    bool,
 }
 
 Dependency :: struct {
@@ -36,6 +42,8 @@ Dependency :: struct {
 	selector: Selector,
 	// Empty when the consumer did not override the author's package path.
 	path:     string,
+	// The author's library target to link instead of importing the source package.
+	library:  string,
 }
 
 Tool :: struct {
@@ -44,6 +52,14 @@ Tool :: struct {
 	selector:     Selector,
 	distribution: string,
 	target:       string,
+}
+
+// Replaces every selection of one repository in the project's dependency graph.
+Override :: struct {
+	origin:   string,
+	// The repository to use instead. Defaults to the origin itself.
+	git:      string,
+	selector: Selector,
 }
 
 Target_Kind :: enum {
@@ -63,6 +79,36 @@ Target :: struct {
 	kind:  Target_Kind,
 	path:  string,
 	flags: [dynamic]string,
+	// Prebuilt release assets of an executable target.
+	assets: [dynamic]Asset,
+	has_abi: bool,
+	abi:     Library_Abi,
+}
+
+// The author's promise about one prebuilt release asset. Mead never guesses
+// compatibility from an asset's name.
+Asset :: struct {
+	name:     string `json:"name"`,
+	os:       string `json:"os"`,
+	arch:     string `json:"arch"`,
+	// `glibc` or `musl` when a Linux asset depends on one of them.
+	libc:     string `json:"libc"`,
+	// The executable inside an archive. Empty when the asset is the executable.
+	entry:    string `json:"entry"`,
+	// What the user must have at run time, in the author's words.
+	requires: []string `json:"requires"`,
+}
+
+// The binary interface of a library target. Bindings are an ordinary package
+// that declares the exported C procedures.
+Library_Abi :: struct {
+	bindings: string   `json:"bindings"`,
+	exports:  []string `json:"exports"`,
+	// Exported procedures that the bindings' users call around everything else.
+	init:     string   `json:"init"`,
+	shutdown: string   `json:"shutdown"`,
+	// Who frees memory that the library returns: `none`, `caller`, or `library`.
+	memory:   string   `json:"memory"`,
 }
 
 Manifest :: struct {
@@ -76,6 +122,7 @@ Manifest :: struct {
 	package_path:    string,
 	dependencies:    [dynamic]Dependency,
 	tools:           [dynamic]Tool,
+	overrides:       [dynamic]Override,
 	targets:         [dynamic]Target,
 }
 
@@ -130,7 +177,7 @@ read_manifest :: proc(r: ^Reader, m: ^Manifest, doc: kdl.Document) -> bool {
 			return fail_at(r, n.offset, "type annotations are not part of the mead schema")
 		}
 		switch n.name {
-		case "schema", "package", "dependencies", "tools", "targets":
+		case "schema", "package", "dependencies", "tools", "overrides", "targets":
 			if prev, dup := seen[n.name]; dup {
 				pl, _ := kdl.line_column(r.source, prev)
 				return fail_at(r, n.offset, "duplicate %q node (first declared on line %d)", n.name, pl)
@@ -153,6 +200,8 @@ read_manifest :: proc(r: ^Reader, m: ^Manifest, doc: kdl.Document) -> bool {
 			read_dependencies(r, m, &n) or_return
 		case "tools":
 			read_tools(r, m, &n) or_return
+		case "overrides":
+			read_overrides(r, m, &n) or_return
 		case "targets":
 			read_targets(r, m, &n) or_return
 		}
@@ -228,6 +277,19 @@ prop_string :: proc(r: ^Reader, n: ^kdl.Node, name: string) -> (value: string, f
 }
 
 @(private = "file")
+prop_bool :: proc(r: ^Reader, n: ^kdl.Node, name: string) -> (value: bool, found: bool, ok: bool) {
+	for e in n.entries {
+		if e.is_prop && e.name == name {
+			if e.value.kind != .Bool {
+				return false, true, fail_at(r, e.offset, "property %q must be #true or #false", name)
+			}
+			return e.value.bool_val, true, true
+		}
+	}
+	return false, false, true
+}
+
+@(private = "file")
 no_children :: proc(r: ^Reader, n: ^kdl.Node) -> bool {
 	if n.has_children {
 		return fail_at(r, n.children_open, "%q does not take children", n.name)
@@ -298,19 +360,20 @@ read_selector :: proc(r: ^Reader, n: ^kdl.Node) -> (sel: Selector, ok: bool) {
 		case "branch":  kind = .Branch
 		case "rev":     kind = .Rev
 		case "release": kind = .Release
+		case "version": kind = .Version
 		case:           continue
 		}
 		if sel.kind != .None {
-			return sel, fail_at(r, e.offset, "%q has both `%s` and `%s`; choose exactly one of tag, branch, rev, or release", n.name, SELECTOR_NAMES[sel.kind], e.name)
+			return sel, fail_at(r, e.offset, "%q has both `%s` and `%s`; choose exactly one of tag, branch, rev, release, or version", n.name, SELECTOR_NAMES[sel.kind], e.name)
 		}
 		value, is_str := kdl.entry_string(e)
 		if !is_str || value == "" {
 			return sel, fail_at(r, e.offset, "`%s` must be a non-empty string", e.name)
 		}
-		sel = Selector{kind, value}
+		sel = Selector{kind = kind, value = value}
 	}
 	if sel.kind == .None {
-		return sel, fail_at(r, n.offset, "%q needs one revision selector: tag, branch, rev, or release", n.name)
+		return sel, fail_at(r, n.offset, "%q needs one revision selector: tag, branch, rev, release, or version", n.name)
 	}
 	if sel.kind == .Rev {
 		if !is_hex(sel.value) || (len(sel.value) != 40 && len(sel.value) != 64) {
@@ -323,6 +386,22 @@ read_selector :: proc(r: ^Reader, n: ^kdl.Node) -> (sel: Selector, ok: bool) {
 			return sel, fail_at(r, n.offset, "invalid %s %q: %s", SELECTOR_NAMES[sel.kind], sel.value, verr)
 		}
 	}
+	source, has_source := prop_string(r, n, "version-source") or_return
+	prereleases, has_prereleases := prop_bool(r, n, "prereleases") or_return
+	if sel.kind != .Version {
+		if has_source || has_prereleases {
+			return sel, fail_at(r, n.offset, "`version-source` and `prereleases` apply only to a `version` selector")
+		}
+		return sel, true
+	}
+	if _, verr := parse_version_range(sel.value); verr != "" {
+		return sel, fail_at(r, n.offset, "invalid version range: %s", verr)
+	}
+	sel.version_source = has_source ? source : "tags"
+	if sel.version_source != "tags" && sel.version_source != "releases" {
+		return sel, fail_at(r, n.offset, "`version-source` must be \"tags\" or \"releases\"")
+	}
+	sel.prereleases = prereleases
 	return sel, true
 }
 
@@ -357,7 +436,7 @@ read_dependencies :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
 	container(r, n, "dependency") or_return
 	seen: map[string]string
 	for &c in n.children {
-		check_props(r, &c, {"git", "tag", "branch", "rev", "release", "path"}) or_return
+		check_props(r, &c, {"git", "tag", "branch", "rev", "release", "version", "version-source", "prereleases", "path", "library"}) or_return
 		no_children(r, &c) or_return
 		d: Dependency
 		d.name = single_string_arg(r, &c, "dependency name") or_return
@@ -375,6 +454,16 @@ read_dependencies :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
 			}
 			d.path = clean
 		}
+		library, has_library := prop_string(r, &c, "library") or_return
+		if has_library {
+			if nerr := validate_dependency_name(library); nerr != "" {
+				return fail_at(r, c.offset, "library target %q: %s", library, nerr)
+			}
+			if has_path {
+				return fail_at(r, c.offset, "dependency %q has both `path` and `library`; a library's bindings choose the package", d.name)
+			}
+			d.library = library
+		}
 		append(&m.dependencies, d)
 	}
 	return true
@@ -385,7 +474,7 @@ read_tools :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
 	container(r, n, "tool") or_return
 	seen: map[string]string
 	for &c in n.children {
-		check_props(r, &c, {"git", "tag", "branch", "rev", "release", "distribution", "target"}) or_return
+		check_props(r, &c, {"git", "tag", "branch", "rev", "release", "version", "version-source", "prereleases", "distribution", "target"}) or_return
 		no_children(r, &c) or_return
 		t: Tool
 		t.name = single_string_arg(r, &c, "tool name") or_return
@@ -400,7 +489,9 @@ read_tools :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
 		switch t.distribution {
 		case "build":
 		case "asset":
-			return fail_at(r, c.offset, "tool %q: `distribution=\"asset\"` needs release asset contracts, which this mead does not support yet; use \"build\"", t.name)
+			if t.selector.kind != .Release && t.selector.version_source != "releases" {
+				return fail_at(r, c.offset, "tool %q: `distribution=\"asset\"` needs a GitHub release; select one with `release`, or with `version` and `version-source=\"releases\"`", t.name)
+			}
 		case:
 			return fail_at(r, c.offset, "tool %q: distribution must be \"build\" or \"asset\"", t.name)
 		}
@@ -410,6 +501,37 @@ read_tools :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
 			return fail_at(r, c.offset, "tool %q: target cannot be empty", t.name)
 		}
 		append(&m.tools, t)
+	}
+	return true
+}
+
+@(private = "file")
+read_overrides :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
+	container(r, n, "override") or_return
+	seen: map[string]bool
+	for &c in n.children {
+		check_props(r, &c, {"git", "tag", "branch", "rev", "release", "version", "version-source", "prereleases"}) or_return
+		no_children(r, &c) or_return
+		o: Override
+		o.origin = single_string_arg(r, &c, "origin to override") or_return
+		if verr := validate_git_url(o.origin); verr != "" {
+			return fail_at(r, c.offset, "overridden origin %q: %s", o.origin, verr)
+		}
+		key := origin_key(o.origin)
+		if seen[key] {
+			return fail_at(r, c.offset, "duplicate override for %s", o.origin)
+		}
+		seen[key] = true
+		git, has_git := prop_string(r, &c, "git") or_return
+		o.git = o.origin
+		if has_git {
+			if verr := validate_git_url(git); verr != "" {
+				return fail_at(r, c.offset, "git origin %q: %s", git, verr)
+			}
+			o.git = git
+		}
+		o.selector = read_selector(r, &c) or_return
+		append(&m.overrides, o)
 	}
 	return true
 }
@@ -449,31 +571,180 @@ read_targets :: proc(r: ^Reader, m: ^Manifest, n: ^kdl.Node) -> bool {
 			return fail_at(r, c.offset, "target path %q: %s", path, perr)
 		}
 		t.path = clean
-		seen_flags := false
+		seen_children: map[string]bool
+		seen_platforms: map[string]string
 		for &f in c.children {
-			if f.name != "flags" || f.has_type {
-				return fail_at(r, f.offset, "unexpected node %q inside target %q (expected \"flags\")", f.name, t.name)
+			if f.has_type {
+				return fail_at(r, f.offset, "type annotations are not part of the mead schema")
 			}
-			if seen_flags {
-				return fail_at(r, f.offset, "target %q has more than one `flags` node", t.name)
+			if f.name != "asset" && seen_children[f.name] {
+				return fail_at(r, f.offset, "target %q has more than one `%s` node", t.name, f.name)
 			}
-			seen_flags = true
-			check_props(r, &f, {}) or_return
-			no_children(r, &f) or_return
-			for e in f.entries {
-				s, is_str := kdl.entry_string(e)
-				if !is_str || e.value.has_type {
-					return fail_at(r, e.offset, "compiler flags must be strings")
+			seen_children[f.name] = true
+			switch f.name {
+			case "flags":
+				check_props(r, &f, {}) or_return
+				no_children(r, &f) or_return
+				for e in f.entries {
+					s, is_str := kdl.entry_string(e)
+					if !is_str || e.value.has_type {
+						return fail_at(r, e.offset, "compiler flags must be strings")
+					}
+					if ferr := validate_flag(s); ferr != "" {
+						return fail_at(r, e.offset, "flag %q: %s", s, ferr)
+					}
+					append(&t.flags, s)
 				}
-				if ferr := validate_flag(s); ferr != "" {
-					return fail_at(r, e.offset, "flag %q: %s", s, ferr)
+			case "asset":
+				if t.kind != .Executable {
+					return fail_at(r, f.offset, "target %q is a %s; only executable targets can have assets", t.name, kind)
 				}
-				append(&t.flags, s)
+				a := read_asset(r, &f) or_return
+				platform := strings.concatenate({a.os, "/", a.arch, a.libc != "" ? "/" : "", a.libc})
+				if prev, dup := seen_platforms[platform]; dup {
+					return fail_at(r, f.offset, "assets %q and %q both claim %s", prev, a.name, platform)
+				}
+				seen_platforms[platform] = a.name
+				append(&t.assets, a)
+			case "abi":
+				if t.kind == .Executable {
+					return fail_at(r, f.offset, "target %q is an executable; only library targets can have an `abi`", t.name)
+				}
+				t.abi = read_abi(r, &f) or_return
+				t.has_abi = true
+				if t.abi.bindings == t.path {
+					return fail_at(r, f.offset, "the bindings of target %q must be a separate package from its source", t.name)
+				}
+			case:
+				return fail_at(r, f.offset, "unexpected node %q inside target %q (expected \"flags\", \"asset\", or \"abi\")", f.name, t.name)
 			}
 		}
 		append(&m.targets, t)
 	}
 	return true
+}
+
+@(private = "file")
+string_args :: proc(r: ^Reader, n: ^kdl.Node) -> (values: []string, ok: bool) {
+	check_props(r, n, {}) or_return
+	no_children(r, n) or_return
+	out: [dynamic]string
+	for e in n.entries {
+		s, is_str := kdl.entry_string(e)
+		if !is_str || e.value.has_type || s == "" {
+			return nil, fail_at(r, e.offset, "the arguments of %q must be non-empty strings", n.name)
+		}
+		append(&out, s)
+	}
+	if len(out) == 0 {
+		return nil, fail_at(r, n.offset, "%q needs at least one argument", n.name)
+	}
+	return out[:], true
+}
+
+@(private = "file")
+required_string :: proc(r: ^Reader, n: ^kdl.Node, name: string, allowed: []string = nil) -> (value: string, ok: bool) {
+	found: bool
+	value, found = prop_string(r, n, name) or_return
+	if !found {
+		return "", fail_at(r, n.offset, "%q needs a `%s`", n.name, name)
+	}
+	return value, one_of(r, n, name, value, allowed)
+}
+
+@(private = "file")
+one_of :: proc(r: ^Reader, n: ^kdl.Node, name, value: string, allowed: []string) -> bool {
+	for a in allowed {
+		if a == value {
+			return true
+		}
+	}
+	return len(allowed) == 0 || fail_at(r, n.offset, "`%s` must be one of: %s", name, strings.join(allowed, ", "))
+}
+
+@(private = "file")
+read_asset :: proc(r: ^Reader, n: ^kdl.Node) -> (a: Asset, ok: bool) {
+	check_props(r, n, {"os", "arch", "libc", "entry"}) or_return
+	a.name = single_string_arg(r, n, "asset file name") or_return
+	if a.name == "" || strings.contains_any(a.name, "/\\") {
+		return a, fail_at(r, n.offset, "asset %q must be a file name", a.name)
+	}
+	a.os = required_string(r, n, "os", {"linux", "macos", "windows"}) or_return
+	a.arch = required_string(r, n, "arch", {"amd64", "arm64"}) or_return
+	libc, has_libc := prop_string(r, n, "libc") or_return
+	if has_libc {
+		one_of(r, n, "libc", libc, {"glibc", "musl"}) or_return
+		if a.os != "linux" {
+			return a, fail_at(r, n.offset, "`libc` applies only to Linux assets")
+		}
+		a.libc = libc
+	}
+	entry, has_entry := prop_string(r, n, "entry") or_return
+	if has_entry {
+		clean, perr := validate_rel_path(entry)
+		if perr != "" || clean == "." {
+			return a, fail_at(r, n.offset, "asset entry %q: %s", entry, perr != "" ? perr : "name the executable file")
+		}
+		a.entry = clean
+	}
+	for &c in n.children {
+		if c.name != "requires" || c.has_type || a.requires != nil {
+			return a, fail_at(r, c.offset, "an asset takes at most one child node: `requires`")
+		}
+		a.requires = string_args(r, &c) or_return
+	}
+	return a, true
+}
+
+@(private = "file")
+read_abi :: proc(r: ^Reader, n: ^kdl.Node) -> (abi: Library_Abi, ok: bool) {
+	check_props(r, n, {"bindings", "init", "shutdown", "memory"}) or_return
+	if len(args_of(n)) > 0 {
+		return abi, fail_at(r, n.offset, "`abi` takes no arguments")
+	}
+	bindings := required_string(r, n, "bindings") or_return
+	perr: string
+	if abi.bindings, perr = validate_rel_path(bindings); perr != "" {
+		return abi, fail_at(r, n.offset, "bindings path %q: %s", bindings, perr)
+	}
+	abi.memory = required_string(r, n, "memory", {"none", "caller", "library"}) or_return
+	abi.init, _ = prop_string(r, n, "init") or_return
+	abi.shutdown, _ = prop_string(r, n, "shutdown") or_return
+	for &c in n.children {
+		if c.name != "exports" || c.has_type || abi.exports != nil {
+			return abi, fail_at(r, c.offset, "`abi` takes one child node: `exports`")
+		}
+		abi.exports = string_args(r, &c) or_return
+	}
+	if abi.exports == nil {
+		return abi, fail_at(r, n.offset, "`abi` needs an `exports` node that lists the exported symbols")
+	}
+	seen: map[string]bool
+	for e in abi.exports {
+		if !is_c_symbol(e) {
+			return abi, fail_at(r, n.offset, "exported symbol %q is not a C identifier", e)
+		}
+		if seen[e] {
+			return abi, fail_at(r, n.offset, "duplicate exported symbol %q", e)
+		}
+		seen[e] = true
+	}
+	for e in ([]string{abi.init, abi.shutdown}) {
+		if e != "" && !seen[e] {
+			return abi, fail_at(r, n.offset, "%q must also be listed in `exports`", e)
+		}
+	}
+	return abi, true
+}
+
+// Symbols reach linker scripts, so only plain identifiers are valid.
+is_c_symbol :: proc(s: string) -> bool {
+	for c, i in s {
+		if !(c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (i > 0 && c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // Field validation
@@ -629,19 +900,38 @@ validate_git_url :: proc(url: string) -> string {
 	return "unsupported origin; use https://, ssh://, or user@host:path"
 }
 
+// Fields that older manifests cannot contain are added only when present, so
+// their hashes do not change.
+@(private = "file")
+selector_text :: proc(s: Selector) -> string {
+	if s.kind != .Version {
+		return s.value
+	}
+	return fmt.aprintf("%s\x00%s\x00%v", s.value, s.version_source, s.prereleases)
+}
+
 // The canonical declaration text that the lockfile hash covers.
 declaration_text :: proc(m: Manifest) -> string {
 	b := strings.builder_make()
 	for d in m.dependencies {
-		fmt.sbprintf(&b, "dependency\x00%s\x00%s\x00%s\x00%s\x00%s\n", d.name, d.git, SELECTOR_NAMES[d.selector.kind], d.selector.value, d.path)
+		fmt.sbprintf(&b, "dependency\x00%s\x00%s\x00%s\x00%s\x00%s%s%s\n", d.name, d.git, SELECTOR_NAMES[d.selector.kind], selector_text(d.selector), d.path, d.library != "" ? "\x00" : "", d.library)
 	}
 	for t in m.tools {
-		fmt.sbprintf(&b, "tool\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\n", t.name, t.git, SELECTOR_NAMES[t.selector.kind], t.selector.value, t.distribution, t.target)
+		fmt.sbprintf(&b, "tool\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\n", t.name, t.git, SELECTOR_NAMES[t.selector.kind], selector_text(t.selector), t.distribution, t.target)
+	}
+	for o in m.overrides {
+		fmt.sbprintf(&b, "override\x00%s\x00%s\x00%s\x00%s\n", o.origin, o.git, SELECTOR_NAMES[o.selector.kind], selector_text(o.selector))
 	}
 	for t in m.targets {
 		fmt.sbprintf(&b, "target\x00%s\x00%s\x00%s", t.name, TARGET_KIND_NAMES[t.kind], t.path)
 		for f in t.flags {
 			fmt.sbprintf(&b, "\x00%s", f)
+		}
+		for a in t.assets {
+			fmt.sbprintf(&b, "\x00asset\x00%v", a)
+		}
+		if t.has_abi {
+			fmt.sbprintf(&b, "\x00abi\x00%v", t.abi)
 		}
 		strings.write_byte(&b, '\n')
 	}
@@ -706,6 +996,14 @@ find_project_root :: proc() -> string {
 format_declaration :: proc(node_name, name, git: string, sel: Selector, extra: []string) -> string {
 	b := strings.builder_make()
 	fmt.sbprintf(&b, "%s %s git=%s %s=%s", node_name, kdl.quote_string(name), kdl.quote_string(git), SELECTOR_NAMES[sel.kind], kdl.quote_string(sel.value))
+	if sel.kind == .Version {
+		if sel.version_source != "tags" {
+			fmt.sbprintf(&b, " version-source=%s", kdl.quote_string(sel.version_source))
+		}
+		if sel.prereleases {
+			strings.write_string(&b, " prereleases=#true")
+		}
+	}
 	for i := 0; i + 1 < len(extra); i += 2 {
 		fmt.sbprintf(&b, " %s=%s", extra[i], kdl.quote_string(extra[i + 1]))
 	}

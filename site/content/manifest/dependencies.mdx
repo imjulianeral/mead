@@ -56,14 +56,32 @@ dependencies {
       type: "string",
       description: "Select a GitHub release by tag. GitHub origins only.",
     },
+    version: {
+      type: "string",
+      description: "Select the newest version in a [range](/guide/selectors#version-ranges), such as `>=1.2.0,<2.0.0`.",
+    },
+    "version-source": {
+      type: "\"tags\" | \"releases\"",
+      default: "\"tags\"",
+      description: "With `version` only. Where mead looks for versions.",
+    },
+    prereleases: {
+      type: "#true | #false",
+      default: "#false",
+      description: "With `version` only. Whether prereleases can match.",
+    },
     path: {
       type: "string",
       default: "author's package path, else \".\"",
       description: "The package directory inside the repository, relative and normalized. It overrides the author's `package path=`. It must stay inside the repository, even after resolving symlinks.",
     },
+    library: {
+      type: "string",
+      description: "Link this library target of the author as a [compiled library](/guide/compiled-libraries), and import its bindings. It can't be combined with `path`.",
+    },
   }}
 />
 
-You need exactly **one** of `tag`, `branch`, `rev`, and `release`. See [Revision selectors](/guide/selectors).
+You need exactly **one** of `tag`, `branch`, `rev`, `release`, and `version`. See [Revision selectors](/guide/selectors).
 
 `dependency` takes no children. Unknown properties and duplicate properties are both errors.

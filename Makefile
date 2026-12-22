@@ -52,6 +52,11 @@ conformance:
 
 e2e: build/mead
 	tests/e2e.sh build/mead
+	tests/graph.sh build/mead
+	tests/versions.sh build/mead
+	tests/assets.sh build/mead
+	tests/library.sh build/mead
+	tests/editor.sh build/mead
 	tests/release.sh build/mead
 
 clean:

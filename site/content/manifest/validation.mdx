@@ -21,8 +21,9 @@ mead validates the whole manifest on every command that reads it, and reports th
 | Leaf nodes take no children | `"dependency" does not take children` |
 | Exactly one name argument | `"dependency" takes exactly one argument: the dependency name` |
 | Name must be a string | `the dependency name of "dependency" must be a string` |
-| Only known properties | `unknown property "version" on "dependency"` |
+| Only known properties | `unknown property "commit" on "dependency"` |
 | No repeated properties | `duplicate property "tag" on "dependency"` |
+| One override per repository | `duplicate override for https://…` |
 | Property values are strings | `property "path" must be a string` |
 
 ## Names
@@ -71,10 +72,12 @@ Tokens never belong in `meade.kdl` or `mead.lock`. mead reads `GITHUB_TOKEN` / `
 
 | Rule | Error |
 | --- | --- |
-| At least one | `"x" needs one revision selector: tag, branch, rev, or release` |
-| At most one | `` "x" has both `tag` and `branch`; choose exactly one of tag, branch, rev, or release `` |
+| At least one | `"x" needs one revision selector: tag, branch, rev, release, or version` |
+| At most one | `` "x" has both `tag` and `branch`; choose exactly one of tag, branch, rev, release, or version `` |
 | Non-empty string | `` `tag` must be a non-empty string `` |
 | `rev` is a full commit ID | `` `rev` must be a full 40- or 64-character commit ID `` |
+| `version` is a range | `invalid version range: "^1.2" …` |
+| Range options need a range | `` `version-source` and `prereleases` apply only to a `version` selector `` |
 | Git ref rules | `invalid tag "v1..2": the name is not a valid Git ref` |
 
 A ref name can't start with `-`. It can't contain whitespace, control characters, `~`, `^`, `:`, `?`, `*`, `[`, or `\`, and it can't contain `..` or `@{`. It also can't end in `.lock` or `/`.
@@ -86,7 +89,7 @@ A ref name can't start with `-`. It can't contain whitespace, control characters
 | `kind` present | `` target "x" needs a `kind` `` |
 | `kind` valid | `target "x" has invalid kind "binary" (expected executable, static-library, or shared-library)` |
 | `path` present | `` target "x" needs a `path` `` |
-| Only `flags` children | `unexpected node "env" inside target "x" (expected "flags")` |
+| Only known children | `unexpected node "env" inside target "x" (expected "flags", "asset", or "abi")` |
 | One `flags` node | `` target "x" has more than one `flags` node `` |
 | Flags are strings | `compiler flags must be strings` |
 | Flags start with `-` | `flag "speed": compiler flags must start with '-'` |

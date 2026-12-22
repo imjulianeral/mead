@@ -47,7 +47,7 @@ To remove mead, delete `~/.mead`, and its cache too if you like (see [`MEAD_CACH
 
 | Requirement | Why mead needs it |
 | --- | --- |
-| [Odin compiler](https://odin-lang.org) | To build mead itself, and later to build your targets and tools. Tested with `dev-2026-09`. |
+| [Odin compiler](https://odin-lang.org) | To build mead itself, and later to build your targets and tools. Tested with `dev-2026-12`. |
 | Git | All fetching goes through `git ls-remote`, `git fetch`, and `git read-tree`. |
 | libcurl | Used for GitHub release discovery (`release=` selectors and `mead versions`). |
 | clang (non-Windows) | Odin's native linker. Its version is part of the [toolchain fingerprint](/guide/tools#toolchain-fingerprint). |

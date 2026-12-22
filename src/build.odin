@@ -149,32 +149,60 @@ compiler_command :: proc(tc: Toolchain, package_dir: string, out: string, kind: 
 	return cmd[:]
 }
 
-// Checks that every declared dependency is installed at its locked commit.
-installed_view_dependencies :: proc(root: string, m: ^Manifest) -> []View_Dependency {
+// Checks that the locked graph matches the manifest and is installed.
+installed_graph :: proc(root: string, m: ^Manifest) -> (imports: []Locked_Import, nodes: []Locked_Dependency) {
+	if len(m.dependencies) == 0 {
+		return
+	}
 	lock, has_lock := load_lockfile(root)
-	state := load_state(root)
-	if len(m.dependencies) > 0 && !has_lock {
+	if !has_lock {
 		die("dependencies are not installed; run `mead install`")
 	}
-	out: [dynamic]View_Dependency
+	if lock.version != LOCK_VERSION {
+		die("%s was written by an older mead; run `mead install` to update it", LOCK_FILE)
+	}
+	bindings: [dynamic]Locked_Import
 	for d in m.dependencies {
-		ld := find_locked_dependency(&lock, d.name)
-		inst := find_installed_dependency(&state, d.name)
-		if ld == nil {
+		e := find_import(lock.imports, d.name)
+		if e == nil {
 			die("dependency %q is not locked; run `mead install`", d.name)
 		}
-		if ld.source.git != d.git || !selector_matches(d.selector, ld.source.selector) || ld.requested_path != d.path {
+		if !declaration_matches(d, e^) {
 			die("the declaration of %q changed since mead.lock was written; run `mead update %s`", d.name, d.name)
 		}
-		if inst == nil || inst.commit != ld.source.commit || inst.package_path != ld.package_path || !os.is_directory(join(root, "deps", d.name)) {
-			die("dependency %q is not installed at its locked commit; run `mead install`", d.name)
+		append(&bindings, e^)
+	}
+	if !slice.equal(overrides_to_locked(m^), lock.overrides) {
+		die("the overrides changed since mead.lock was written; run `mead install`")
+	}
+	state := load_state(root)
+	for n in lock.dependencies {
+		if _, ok := installed_dir(root, &state, n); !ok {
+			die("dependency %q is not installed at its locked commit; run `mead install`", n.name)
 		}
-		append(&out, View_Dependency{
-			name = d.name,
-			package_path = ld.package_path,
-			scope_names = ld.dependencies,
-			has_manifest = ld.author_manifest,
-		})
+	}
+	return bindings[:], lock.dependencies
+}
+
+// The library files that a build links.
+installed_libraries :: proc(root: string, nodes: []Locked_Dependency) -> []Built_Library {
+	out: [dynamic]Built_Library
+	for n in nodes {
+		for l in n.libraries {
+			kind := target_kind(l.target)
+			file := output_name(l.target.name, kind)
+			built := Built_Library {
+				dependency = n.name,
+				target     = l.target.name,
+				file       = file,
+				path       = join(root, "deps", library_dir(n.name, l.target.name), file),
+				shared     = kind == .Shared_Library,
+			}
+			if !os.is_file(built.path) {
+				die("library %q of %q is not installed; run `mead install`", l.target.name, n.name)
+			}
+			append(&out, built)
+		}
 	}
 	return out[:]
 }
@@ -224,9 +252,10 @@ cmd_build :: proc(args: []string, run_after: bool) {
 	}
 
 	project_lock := lock_acquire(join(root, ".mead", "project.lock"))
-	deps := installed_view_dependencies(root, &m)
+	imports, nodes := installed_graph(root, &m)
+	libraries := installed_libraries(root, nodes)
 	tc := find_toolchain()
-	view := create_build_view(root, join(root, ".mead", "build", target.name), deps)
+	view := create_build_view(root, join(root, ".mead", "build", target.name), imports, nodes, libraries)
 	package_dir := join(view.root, target.path)
 	if !os.is_directory(package_dir) {
 		die("target %q: package directory %s does not exist", target.name, join(root, target.path))
@@ -235,7 +264,7 @@ cmd_build :: proc(args: []string, run_after: bool) {
 	make_dirs(bin_dir)
 	out := join(bin_dir, output_name(target.name, target.kind))
 	info("building %s", target.name)
-	res := run_capture(compiler_command(tc, package_dir, out, target.kind, target.flags[:]), cwd = view.root)
+	res := compile_target(tc, view.root, package_dir, out, target.kind, target.flags[:], target.has_abi ? &target.abi : nil)
 	if len(res.stdout) > 0 {
 		fmt.print(map_diagnostics(&view, res.stdout))
 	}
@@ -246,6 +275,7 @@ cmd_build :: proc(args: []string, run_after: bool) {
 	if !res.ok {
 		die("build of %s failed", target.name)
 	}
+	copy_shared_libraries(fmt.aprintf("target %q", target.name), libraries, bin_dir)
 	info("built %s", out)
 	if run_after {
 		cmd: [dynamic]string

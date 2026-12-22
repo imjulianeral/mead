@@ -111,6 +111,8 @@ resolve_selector :: proc(url: string, sel: Selector) -> (src: Locked_Source, err
 			return src, fmt.aprintf("release %q of %s is a draft", sel.value, url)
 		}
 		src.release_id = release.id
+	case .Version:
+		return resolve_version(url, sel)
 	case .Tag, .Branch:
 	}
 	refs, lerr := git_ls_remote(url)

@@ -212,6 +212,39 @@ github_headers :: proc() -> [dynamic]string {
 	return headers
 }
 
+// MEAD_GITHUB_API points at a compatible API, such as a mirror.
+@(private = "file")
+github_api :: proc() -> string {
+	if api := get_env("MEAD_GITHUB_API"); api != "" {
+		return strings.trim_right(api, "/")
+	}
+	return "https://api.github.com"
+}
+
+// Downloads a release asset by its ID, which stays the same only while its bytes do.
+github_download_asset :: proc(gh: GitHub_Repo, id: i64) -> (data: string, err: string) {
+	headers := github_headers()
+	headers[0] = "Accept: application/octet-stream"
+	url := fmt.aprintf("%s/repos/%s/%s/releases/assets/%d", github_api(), gh.owner, gh.repo, id)
+	for attempt := 0; ; attempt += 1 {
+		resp, herr := http_get(url, headers[:])
+		if herr != "" {
+			return "", herr
+		}
+		if resp.status == 200 {
+			return resp.body, ""
+		}
+		wait, retry := retry_delay(resp, attempt)
+		if !retry {
+			if resp.status == 404 {
+				return "", "the locked asset no longer exists at the origin"
+			}
+			return "", fmt.aprintf("GitHub returned HTTP %d", resp.status)
+		}
+		time.sleep(wait)
+	}
+}
+
 // Fetches a GitHub API URL. Returns the body, the next page URL, and the status.
 github_get :: proc(url: string, timeout := 0) -> (body: string, next: string, status: int, err: string) {
 	cache_file := join(cache_root(), "http", strings.concatenate({sha256_hex(url), ".json"}))
@@ -347,7 +380,7 @@ json_int :: proc(v: json.Value) -> i64 {
 }
 
 github_releases :: proc(gh: GitHub_Repo) -> (releases: [dynamic]GitHub_Release, err: string) {
-	url := fmt.aprintf("https://api.github.com/repos/%s/%s/releases?per_page=100", gh.owner, gh.repo)
+	url := fmt.aprintf("%s/repos/%s/%s/releases?per_page=100", github_api(), gh.owner, gh.repo)
 	for url != "" {
 		body, next, status, gerr := github_get(url)
 		if gerr != "" {
@@ -371,7 +404,7 @@ github_releases :: proc(gh: GitHub_Repo) -> (releases: [dynamic]GitHub_Release, 
 }
 
 github_release_by_tag :: proc(gh: GitHub_Repo, tag: string) -> (release: GitHub_Release, err: string) {
-	url := fmt.aprintf("https://api.github.com/repos/%s/%s/releases/tags/%s", gh.owner, gh.repo, tag)
+	url := fmt.aprintf("%s/repos/%s/%s/releases/tags/%s", github_api(), gh.owner, gh.repo, tag)
 	body, _, status, gerr := github_get(url)
 	if gerr != "" {
 		return release, gerr
