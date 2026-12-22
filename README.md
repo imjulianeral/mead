@@ -4,7 +4,7 @@ Mead is a package manager for Odin, written in Odin.
 Developers select packages directly from their authors' Git repositories.
 An installation requires no mead registry, repackaging service, or registry account.
 
-**Status: mead 0.1.0 implements all six design milestones and the editor integration on Linux.**
+**Status: mead 0.2.0 implements all six design milestones and the editor integration on Linux.**
 It reads manifests, discovers versions, locks exact commits, installs sources and their transitive dependencies under `deps/`, builds projects with bare dependency imports, and builds project tools from source or installs their release binaries.
 It also selects versions by range, links compiled libraries through their authors' bindings, and resolves dependency names in editors through OLS.
 [Implementation status](docs/implementation.md) lists what exists and what the compiler experiments found.
