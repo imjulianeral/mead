@@ -9,7 +9,7 @@ icon: download
 ## Install script
 
 ```bash
-curl -fsSL https://github.com/OWNER/mead/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/imjulianeral/mead/releases/latest/download/install.sh | sh
 ```
 
 The script downloads the release binary for your platform, checks it against the release's `SHA256SUMS`, makes sure it runs, and puts it in `~/.mead/bin/mead`. If that directory isn't on your `PATH`, the script prints the line to add for your shell. It works with `curl` or `wget`.
@@ -20,12 +20,12 @@ The whole script is one function that runs on its last line, so a download cut o
 | --- | --- | --- |
 | `MEAD_INSTALL` | Install root. The binary goes to `$MEAD_INSTALL/bin/mead`. | `~/.mead` |
 | `MEAD_VERSION` | Version to install, such as `0.2.0`. | The latest release |
-| `MEAD_DOWNLOAD_BASE` | Base URL of a mirror laid out like GitHub's `releases/` path. | `https://github.com/OWNER/mead/releases` |
+| `MEAD_DOWNLOAD_BASE` | Base URL of a mirror laid out like GitHub's `releases/` path. | `https://github.com/imjulianeral/mead/releases` |
 
 To install a particular version, pass it as an argument:
 
 ```bash
-curl -fsSL https://github.com/OWNER/mead/releases/latest/download/install.sh | sh -s -- 0.2.0
+curl -fsSL https://github.com/imjulianeral/mead/releases/latest/download/install.sh | sh -s -- 0.2.0
 ```
 
 Prebuilt binaries exist for **Linux on x86-64 and ARM64**. They're built on Ubuntu 22.04, so they need glibc 2.35 or newer. They also need Git and libcurl at runtime (`apt install git libcurl4`).
@@ -61,7 +61,7 @@ mead runs on **Linux**. It type-checks for Windows and macOS with `odin check`, 
 <Steps>
   <Step title="Clone the repository">
     ```bash
-    git clone <mead-repository-url> mead
+    git clone https://github.com/imjulianeral/mead.git
     cd mead
     ```
   </Step>
@@ -97,7 +97,7 @@ You can override `ODIN`, `ODIN_FLAGS`, and `KDL_SUITE` on the command line. `VER
 
 ```bash
 make ODIN=~/odin/odin ODIN_FLAGS="-vet"
-make release VERSION=0.2.0 RELEASE_REPO=OWNER/mead
+make release VERSION=0.2.0 RELEASE_REPO=imjulianeral/mead
 ```
 
 A binary built without `RELEASE_REPO` works normally, but `mead upgrade` needs [`MEAD_RELEASE_REPO`](/reference/environment#mead_release_repo) to find releases.

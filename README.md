@@ -35,7 +35,7 @@ The project's `.gitignore` excludes `deps/` and `.mead/` from committed source.
 ## Installing
 
 ```sh
-curl -fsSL https://github.com/OWNER/mead/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/imjulianeral/mead/releases/latest/download/install.sh | sh
 mead upgrade    # later: replace mead with the latest release
 ```
 

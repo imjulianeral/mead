@@ -162,6 +162,24 @@ describe("home page", () => {
   });
 });
 
+describe("install command", () => {
+  const command = "curl -fsSL https://github.com/imjulianeral/mead/releases/latest/download/install.sh | sh";
+
+  test("the installation page shows it", () => {
+    const page = pages.find((p) => p.route === "/guide/installation")!;
+    // Syntax highlighting splits the command into elements, so compare the text.
+    expect(decode(page.html.replace(/<[^>]*>/g, ""))).toContain(command);
+  });
+
+  test("the README shows the same one", () => {
+    expect(readFileSync(new URL("../../README.md", import.meta.url), "utf8")).toContain(command);
+  });
+
+  test.each(pages.map((p) => [p.route, p]))("%s has no placeholder repository", (_route, page) => {
+    expect(page.html).not.toContain("OWNER/mead");
+  });
+});
+
 describe("crawler files", () => {
   const sitemap = readFileSync(join(DIST, "sitemap.xml"), "utf8");
   const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
