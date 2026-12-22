@@ -164,6 +164,7 @@ install :: proc(opts: Install_Options) {
 	}
 
 	// Every fetch and build succeeded. Publish the staged results.
+	forget_replaced(root, state, nodes, staged, libraries, staged_libraries, tools[:])
 	new_state := State{}
 	for n, i in nodes {
 		dest := join(root, "deps", n.name)
@@ -190,7 +191,7 @@ install :: proc(opts: Install_Options) {
 		if p.staged_source != "" {
 			replace_dir(join(dest, "source"), p.staged_source, staging)
 		} else if p.decl.distribution == "asset" {
-			remove_tree(join(dest, "source"))
+			discard_dir(join(dest, "source"), staging)
 		}
 		if p.staged_bin != "" {
 			replace_dir(join(dest, "bin"), p.staged_bin, staging)
@@ -206,7 +207,7 @@ install :: proc(opts: Install_Options) {
 	for old in state.dependencies {
 		if find_node(nodes, old.name) == nil {
 			info("removing %s", old.name)
-			remove_tree(join(root, "deps", old.name))
+			discard_dir(join(root, "deps", old.name), staging)
 		}
 	}
 	remove_old_libraries: for old in state.libraries {
@@ -216,7 +217,7 @@ install :: proc(opts: Install_Options) {
 			}
 		}
 		dir := join(root, "deps", library_dir(old.dependency, old.target))
-		remove_tree(dir)
+		discard_dir(dir, staging)
 		// These fail while the directories still hold other libraries.
 		os.remove(os.dir(dir))
 		os.remove(os.dir(os.dir(dir)))
@@ -224,7 +225,7 @@ install :: proc(opts: Install_Options) {
 	for old in state.tools {
 		if find_tool(&m, old.name) == nil {
 			info("removing tool %s", old.name)
-			remove_tree(join(root, "deps", ".tools", old.name))
+			discard_dir(join(root, "deps", ".tools", old.name), staging)
 		}
 	}
 
@@ -252,18 +253,84 @@ append_elem :: proc(s: ^[]$T, v: T) {
 	s^ = d[:]
 }
 
+/*
+Records the installation without the entries that are about to change.
+Publication replaces several directories, then the lockfile, then the state. If
+mead stops in between, the next install finds no record of those entries and
+installs them again from the lockfile that is in place, instead of trusting
+directories that may belong to another commit.
+*/
+@(private = "file")
+forget_replaced :: proc(root: string, state: State, nodes: []Locked_Dependency, staged: []string, libraries: []Built_Library, staged_libraries: []string, tools: []Planned_Tool) {
+	replaced: map[string]bool
+	for n, i in nodes {
+		if staged[i] != "" {
+			replaced[n.name] = true
+		}
+	}
+	for l, i in libraries {
+		if staged_libraries[i] != "" {
+			replaced[library_dir(l.dependency, l.target)] = true
+		}
+	}
+	for p in tools {
+		if p.staged_source != "" || p.staged_bin != "" {
+			replaced[join(".tools", p.decl.name)] = true
+		}
+	}
+	if len(replaced) == 0 {
+		return
+	}
+	kept := State{}
+	for d in state.dependencies {
+		if !replaced[d.name] {
+			append_elem(&kept.dependencies, d)
+		}
+	}
+	for l in state.libraries {
+		if !replaced[library_dir(l.dependency, l.target)] {
+			append_elem(&kept.libraries, l)
+		}
+	}
+	for t in state.tools {
+		if !replaced[join(".tools", t.name)] {
+			moved := t
+			// Stay correct when the project directory has moved since the installation.
+			moved.executable = join(root, relative_path(state.project_root, t.executable))
+			append_elem(&kept.tools, moved)
+		}
+	}
+	write_state(root, kept)
+}
+
+// Moves a directory into the staging area, so that it disappears in one step.
+// Returns its new place, or "" if there was nothing to move.
+@(private = "file")
+move_aside :: proc(dir: string, staging: string) -> string {
+	if !os.exists(dir) && !is_symlink(dir) {
+		return ""
+	}
+	old := join(staging, strings.concatenate({"old-", os.base(dir), "-", unique_suffix()}))
+	if err := os.rename(dir, old); err != nil {
+		die("cannot move %s aside: %s", dir, os.error_string(err))
+	}
+	return old
+}
+
+// Removes an installed directory without ever leaving a part of it in place.
+@(private = "file")
+discard_dir :: proc(dir: string, staging: string) {
+	if old := move_aside(dir, staging); old != "" {
+		remove_tree(old)
+	}
+}
+
 // Swaps a staged directory into place. The previous content is removed only
 // after the new content is in place.
 @(private = "file")
 replace_dir :: proc(dest: string, staged: string, staging: string) {
 	make_dirs(os.dir(dest))
-	old := ""
-	if os.exists(dest) || is_symlink(dest) {
-		old = join(staging, strings.concatenate({"old-", os.base(dest), "-", unique_suffix()}))
-		if err := os.rename(dest, old); err != nil {
-			die("cannot move %s aside: %s", dest, os.error_string(err))
-		}
-	}
+	old := move_aside(dest, staging)
 	if err := os.rename(staged, dest); err != nil {
 		if old != "" {
 			os.rename(old, dest)

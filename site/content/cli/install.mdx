@@ -10,7 +10,7 @@ sidebar:
 
 <Synopsis cmd="mead install [--locked] [--offline]" />
 
-`install` makes `deps/` match `meade.kdl` and `mead.lock`. It **reuses locked commits** and resolves only declarations that aren't locked yet. Either every fetch and build succeeds and mead publishes the results together, or nothing changes.
+`install` makes `deps/` match `meade.kdl` and `mead.lock`. It **reuses locked commits** and resolves only declarations that aren't locked yet. Either every fetch and build succeeds and mead publishes the results together, or nothing changes. If mead is interrupted while publishing, run `mead install` again to repair the installation.
 
 ## Options
 

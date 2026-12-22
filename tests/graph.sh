@@ -210,6 +210,29 @@ behind_lock waiting "$work/other.kdl" meade.kdl add "file://$work/base" --as bas
 expect "an add that waited succeeds" 0 "" test $? = 0
 expect "an add that waited keeps the other declaration" 0 "3" grep -c "^    dependency " "$work/waiting/meade.kdl"
 
+# A publication that stops halfway. Root ignores permissions, so the failure needs another user.
+if [ "$(id -u)" = 0 ]; then
+	echo "skip cases with an interrupted publication (running as root)"
+else
+	git_in race branch stable v1
+	git_in gen branch stable v1
+	project cut "tools {
+    tool \"gen\" git=\"file://$work/gen\" branch=\"stable\"
+}" "$(dep race race 'branch="stable"')"
+	cp "$work/waiting/src/main.odin" "$work/cut/src/main.odin"
+	in_project cut install
+	cp "$work/cut/mead.lock" "$work/cut.lock"
+	git_in race branch -qf stable v2
+	git_in gen branch -qf stable v2
+	chmod a-w "$work/cut"
+	expect "an update that cannot write the lockfile fails" fail "cannot write" in_project cut update
+	chmod u+w "$work/cut"
+	expect "a failed update keeps the lockfile" 0 "" cmp "$work/cut/mead.lock" "$work/cut.lock"
+	expect "an install after a failed update succeeds" 0 "" in_project cut install --locked --offline
+	expect "an install after a failed update restores the locked dependency" 0 "race 1" in_project cut run app
+	expect "an install after a failed update restores the locked tool" 0 "gen uses 2" in_project cut exec gen
+fi
+
 # Lockfiles are untrusted input
 sed 's|"name": "left"|"name": "../left"|' "$work/lock.bak" > "$work/app/mead.lock"
 expect "a lockfile cannot name paths outside deps" fail "invalid dependency name" in_project app install

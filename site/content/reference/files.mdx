@@ -111,5 +111,6 @@ New cache entries are built in temporary directories and published with a rename
 
 - `install` stages everything under `.mead/tmp/` and publishes only **after every fetch and build has succeeded**.
 - Each `deps/` entry is replaced by renaming the old content aside, renaming the new content in, and only then deleting the old content.
+- Before the first replacement, mead removes the affected entries from `state.json`. If `install` stops while publishing, the next `mead install` installs them again from `mead.lock`.
 - `meade.kdl`, `mead.lock`, and `state.json` are written to `<file>.tmp-<pid>` and renamed into place.
 - A failed tool build leaves the previous tool **and** the lockfile untouched.
