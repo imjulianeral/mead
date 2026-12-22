@@ -2,11 +2,11 @@
 # Installs mead from its GitHub releases.
 #
 #   curl -fsSL https://github.com/@RELEASE_REPO@/releases/latest/download/install.sh | sh
-#   curl -fsSL https://github.com/@RELEASE_REPO@/releases/latest/download/install.sh | sh -s -- 0.2.0
+#   curl -fsSL https://github.com/@RELEASE_REPO@/releases/latest/download/install.sh | sh -s -- 0.2.1
 #
 # Environment:
 #   MEAD_INSTALL         install root; the binary goes to $MEAD_INSTALL/bin (default: ~/.mead)
-#   MEAD_VERSION         version to install, such as 0.2.0 (default: the latest release)
+#   MEAD_VERSION         version to install, such as 0.2.1 (default: the latest release)
 #   MEAD_DOWNLOAD_BASE   base URL of the releases (default: https://github.com/<repo>/releases)
 #
 # The whole script is a function called on the last line, so a truncated

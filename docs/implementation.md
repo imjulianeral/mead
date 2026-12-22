@@ -1,6 +1,6 @@
 # Mead implementation status
 
-Mead 0.2.0 implements design milestones 1 through 6 and the editor integration on Linux.
+Mead 0.2.1 implements design milestones 1 through 6 and the editor integration on Linux.
 It is written in Odin and builds with the stock compiler (tested with `dev-2026-12`).
 The [design](design.md) remains the reference for proposed behavior.
 This document records what exists, what the first experiments found, and where the implementation differs from the design.

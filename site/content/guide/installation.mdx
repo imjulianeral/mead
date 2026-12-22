@@ -19,13 +19,13 @@ The whole script is one function that runs on its last line, so a download cut o
 | Variable | Effect | Default |
 | --- | --- | --- |
 | `MEAD_INSTALL` | Install root. The binary goes to `$MEAD_INSTALL/bin/mead`. | `~/.mead` |
-| `MEAD_VERSION` | Version to install, such as `0.2.0`. | The latest release |
+| `MEAD_VERSION` | Version to install, such as `0.2.1`. | The latest release |
 | `MEAD_DOWNLOAD_BASE` | Base URL of a mirror laid out like GitHub's `releases/` path. | `https://github.com/imjulianeral/mead/releases` |
 
 To install a particular version, pass it as an argument:
 
 ```bash
-curl -fsSL https://github.com/imjulianeral/mead/releases/latest/download/install.sh | sh -s -- 0.2.0
+curl -fsSL https://github.com/imjulianeral/mead/releases/latest/download/install.sh | sh -s -- 0.2.1
 ```
 
 Prebuilt binaries exist for **Linux on x86-64 and ARM64**. They're built on Ubuntu 22.04, so they need glibc 2.35 or newer. They also need Git and libcurl at runtime (`apt install git libcurl4`).
@@ -75,7 +75,7 @@ mead runs on **Linux**. It type-checks for Windows and macOS with `odin check`, 
     ```bash
     cp build/mead ~/.local/bin/
     mead --version
-    # mead 0.2.0
+    # mead 0.2.1
     ```
   </Step>
 </Steps>
@@ -97,14 +97,14 @@ You can override `ODIN`, `ODIN_FLAGS`, and `KDL_SUITE` on the command line. `VER
 
 ```bash
 make ODIN=~/odin/odin ODIN_FLAGS="-vet"
-make release VERSION=0.2.0 RELEASE_REPO=imjulianeral/mead
+make release VERSION=0.2.1 RELEASE_REPO=imjulianeral/mead
 ```
 
 A binary built without `RELEASE_REPO` works normally, but `mead upgrade` needs [`MEAD_RELEASE_REPO`](/reference/environment#mead_release_repo) to find releases.
 
 ### Publishing a release
 
-Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`. It tests and builds mead for Linux on amd64 and arm64, checks that each binary reports the tag's version, and publishes a GitHub release with the binaries, `install.sh`, and one `SHA256SUMS` covering all of them. A tag with a suffix such as `v0.3.0-rc.1` becomes a prerelease. `mead upgrade` and the install script skip prereleases unless you ask for that version.
+Pushing a tag such as `v0.2.1` runs `.github/workflows/release.yml`. It tests and builds mead for Linux on amd64 and arm64, checks that each binary reports the tag's version, and publishes a GitHub release with the binaries, `install.sh`, and one `SHA256SUMS` covering all of them. A tag with a suffix such as `v0.3.0-rc.1` becomes a prerelease. `mead upgrade` and the install script skip prereleases unless you ask for that version.
 
 ## Configure the environment
 

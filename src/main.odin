@@ -8,7 +8,7 @@ import "core:fmt"
 import "core:os"
 
 // Release builds stamp the version from the Git tag with -define:MEAD_VERSION=<version>.
-MEAD_VERSION :: #config(MEAD_VERSION, "0.2.0")
+MEAD_VERSION :: #config(MEAD_VERSION, "0.2.1")
 
 USAGE :: `mead - direct-from-Git packages for Odin
 

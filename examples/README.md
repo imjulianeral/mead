@@ -1,7 +1,7 @@
 # Mead manifest examples
 
 These files illustrate the proposed mead schema.
-They use KDL v2. Mead 0.2.0 validates them, for example with `mead tree`.
+They use KDL v2. Mead 0.2.1 validates them, for example with `mead tree`.
 The author repositories, version selections, target names, and source layouts are fictitious.
 
 [Consumer project](project/meade.kdl) selects a release, a tag, a branch, and a commit.
